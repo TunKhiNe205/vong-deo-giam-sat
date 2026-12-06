@@ -6,15 +6,15 @@
   <title>Đăng nhập — Giám sát Vòng đeo LoRa + GPS</title>
   <style>
     :root {
-      --bg: #0f172a;
-      --card: #1e293b;
-      --border: #334155;
-      --text: #f1f5f9;
-      --muted: #94a3b8;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
       --accent: #0284c7;
       --accent-hover: #0369a1;
-      --error: #fca5a5;
-      --error-bg: rgba(220, 38, 38, 0.18);
+      --error: #b91c1c;
+      --error-bg: #fee2e2;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -37,13 +37,14 @@
       border: 1px solid var(--border);
       border-radius: 14px;
       padding: 28px 24px;
-      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.35);
+      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.08);
     }
 
     h1 {
       font-size: 1.25rem;
       font-weight: 700;
       margin-bottom: 6px;
+      color: var(--text);
     }
 
     .sub {
@@ -67,15 +68,16 @@
       width: 100%;
       padding: 10px 12px;
       border-radius: 8px;
-      border: 1px solid var(--border);
-      background: #0f172a;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
       color: var(--text);
       font-size: 0.95rem;
       outline: none;
     }
 
     input:focus {
-      border-color: #38bdf8;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.15);
     }
 
     button {

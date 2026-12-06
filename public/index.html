@@ -11,16 +11,19 @@
   />
   <style>
     :root {
-      --bg: #0f172a;
-      --card: #1e293b;
-      --border: #334155;
-      --text: #f1f5f9;
-      --muted: #94a3b8;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
       --safe: #16a34a;
-      --safe-bg: rgba(22, 163, 74, 0.16);
+      --safe-bg: #dcfce7;
+      --safe-text: #14532d;
       --alert: #dc2626;
-      --alert-bg: rgba(220, 38, 38, 0.22);
-      --accent: #38bdf8;
+      --alert-bg: #fee2e2;
+      --alert-text: #991b1b;
+      --accent: #0284c7;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -51,11 +54,13 @@
       border: 1px solid var(--border);
       border-radius: 12px;
       padding: 14px 18px;
+      box-shadow: var(--shadow);
     }
 
     header h1 {
       font-size: 1.2rem;
       font-weight: 700;
+      color: var(--text);
     }
 
     .header-sub {
@@ -79,24 +84,26 @@
       font-size: 0.82rem;
       font-weight: 600;
       border: 1px solid var(--border);
-      background: rgba(15, 23, 42, 0.6);
+      background: #f8fafc;
+      color: var(--text);
     }
 
     .dot {
       width: 9px;
       height: 9px;
       border-radius: 50%;
-      background: #64748b;
+      background: #94a3b8;
     }
 
-    .dot.online { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
-    .dot.offline { background: #ef4444; }
+    .dot.online { background: #16a34a; box-shadow: 0 0 6px rgba(22, 163, 74, 0.6); }
+    .dot.offline { background: #dc2626; }
 
     .banner {
       border-radius: 12px;
       padding: 16px 20px;
       border: 1px solid var(--border);
       background: var(--card);
+      box-shadow: var(--shadow);
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -107,17 +114,27 @@
     .banner.safe {
       background: var(--safe-bg);
       border-color: var(--safe);
+      color: var(--safe-text);
+    }
+
+    .banner.safe .banner-desc {
+      color: #166534;
     }
 
     .banner.alert {
       background: var(--alert-bg);
       border-color: var(--alert);
+      color: var(--alert-text);
       animation: pulseAlert 1s infinite alternate;
     }
 
+    .banner.alert .banner-desc {
+      color: #7f1d1d;
+    }
+
     @keyframes pulseAlert {
-      from { box-shadow: 0 0 0 rgba(220, 38, 38, 0.2); }
-      to   { box-shadow: 0 0 22px rgba(220, 38, 38, 0.55); }
+      from { box-shadow: 0 0 0 rgba(220, 38, 38, 0.15); }
+      to   { box-shadow: 0 0 20px rgba(220, 38, 38, 0.45); }
     }
 
     .banner-title {
@@ -127,7 +144,7 @@
 
     .banner-desc {
       font-size: 0.9rem;
-      color: #e2e8f0;
+      color: var(--muted);
     }
 
     .stats-grid {
@@ -141,6 +158,7 @@
       border: 1px solid var(--border);
       border-radius: 12px;
       padding: 14px 16px;
+      box-shadow: var(--shadow);
     }
 
     .stat-label {
@@ -155,6 +173,7 @@
       font-weight: 700;
       margin-top: 4px;
       word-break: break-word;
+      color: var(--text);
     }
 
     .stat-extra {
@@ -177,6 +196,7 @@
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 12px;
+      box-shadow: var(--shadow);
       overflow: hidden;
       display: flex;
       flex-direction: column;
@@ -185,6 +205,7 @@
     .panel-header {
       padding: 12px 16px;
       border-bottom: 1px solid var(--border);
+      background: #f8fafc;
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -192,12 +213,13 @@
       gap: 8px;
       font-weight: 600;
       font-size: 0.95rem;
+      color: var(--text);
     }
 
     #map {
       width: 100%;
       height: 440px;
-      background: #0b1220;
+      background: #e2e8f0;
     }
 
     .toolbar {
@@ -206,30 +228,30 @@
       gap: 8px;
       padding: 12px 16px;
       border-top: 1px solid var(--border);
-      background: rgba(15, 23, 42, 0.35);
+      background: #f8fafc;
       align-items: center;
     }
 
     button, .btn-link {
-      background: #334155;
-      color: var(--text);
-      border: 1px solid #475569;
+      background: #ffffff;
+      color: #1e293b;
+      border: 1px solid #cbd5e1;
       padding: 7px 12px;
       border-radius: 8px;
       cursor: pointer;
       font-size: 0.84rem;
       font-weight: 600;
       text-decoration: none;
-      transition: background 0.15s;
+      transition: background 0.15s, border-color 0.15s;
     }
 
-    button:hover, .btn-link:hover { background: #475569; }
-    button.primary { background: #0284c7; border-color: #0ea5e9; }
-    button.primary:hover { background: #0369a1; }
-    button.danger { background: #b91c1c; border-color: #ef4444; }
-    button.danger:hover { background: #991b1b; }
-    button.success { background: #15803d; border-color: #22c55e; }
-    button.success:hover { background: #166534; }
+    button:hover, .btn-link:hover { background: #e2e8f0; border-color: #94a3b8; }
+    button.primary { background: #0284c7; border-color: #0284c7; color: #ffffff; }
+    button.primary:hover { background: #0369a1; border-color: #0369a1; }
+    button.danger { background: #dc2626; border-color: #dc2626; color: #ffffff; }
+    button.danger:hover { background: #b91c1c; border-color: #b91c1c; }
+    button.success { background: #16a34a; border-color: #16a34a; color: #ffffff; }
+    button.success:hover { background: #15803d; border-color: #15803d; }
 
     .fence-form {
       padding: 14px 16px;
@@ -256,10 +278,16 @@
       width: 100%;
       padding: 7px 10px;
       border-radius: 7px;
-      border: 1px solid var(--border);
-      background: #0f172a;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
       color: var(--text);
       font-size: 0.88rem;
+      outline: none;
+    }
+
+    input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.15);
     }
 
     .log-list {
@@ -270,7 +298,7 @@
 
     .log-item {
       padding: 8px 0;
-      border-bottom: 1px solid rgba(51, 65, 85, 0.6);
+      border-bottom: 1px solid #e2e8f0;
       font-size: 0.83rem;
       display: flex;
       justify-content: space-between;
@@ -287,8 +315,8 @@
       font-weight: 700;
     }
 
-    .tag.ALERT { background: var(--alert-bg); color: #fca5a5; }
-    .tag.SAFE, .tag.GPS { background: var(--safe-bg); color: #86efac; }
+    .tag.ALERT { background: var(--alert-bg); color: #b91c1c; }
+    .tag.SAFE, .tag.GPS { background: var(--safe-bg); color: #15803d; }
 
     .note {
       font-size: 0.78rem;
@@ -491,7 +519,7 @@
       });
     } else {
       document.getElementById('map').innerHTML =
-        '<div style="padding:24px;color:#94a3b8;">Không tải được bản đồ Leaflet (cần kết nối Internet để tải tile OpenStreetMap). Các thông số GPS vẫn cập nhật bình thường.</div>';
+        '<div style="padding:24px;color:#475569;">Không tải được bản đồ Leaflet (cần kết nối Internet để tải tile OpenStreetMap). Các thông số GPS vẫn cập nhật bình thường.</div>';
     }
 
     function playBeep() {
