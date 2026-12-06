@@ -107,6 +107,21 @@
       color: var(--error);
       font-size: 0.86rem;
     }
+
+    .footer-link {
+      margin-top: 16px;
+      text-align: center;
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+
+    .footer-link a {
+      color: var(--accent);
+      font-weight: 600;
+      text-decoration: none;
+    }
+
+    .footer-link a:hover { text-decoration: underline; }
   </style>
 </head>
 <body>
@@ -127,6 +142,10 @@
       </div>
       <button id="btnSubmit" type="submit">Đăng nhập</button>
     </form>
+
+    <div class="footer-link">
+      Khách hàng mới mua vòng đeo? <a href="/register">Tạo tài khoản ngay</a>
+    </div>
   </div>
 
   <script>

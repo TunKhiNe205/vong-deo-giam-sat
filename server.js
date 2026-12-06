@@ -39,13 +39,14 @@ const DEFAULT_FENCE = {
   lng: Number(process.env.FENCE_LNG) || 106.780497,
   radiusM: Number(process.env.FENCE_RADIUS_M) || 10
 };
+const DEFAULT_CLAIM_PIN = String(process.env.DEFAULT_CLAIM_PIN || '123456').trim();
 
 const SESSION_SECRET = crypto
   .createHash('sha256')
   .update((process.env.SESSION_SECRET || API_KEY) + ':vongdeo-session-v2')
   .digest();
 
-const db = createDatabase(DEFAULT_FENCE);
+const db = createDatabase(DEFAULT_FENCE, DEFAULT_CLAIM_PIN);
 let dbMode = 'local';
 
 function safeEqual(a, b) {
@@ -261,7 +262,21 @@ wss.on('connection', async (ws) => {
   }
 });
 
-// ─── ĐĂNG NHẬP / ĐĂNG XUẤT ───────────────────────────────────
+// ─── ĐĂNG NHẬP / ĐĂNG KÝ / ĐĂNG XUẤT ─────────────────────────
+function setSessionCookie(req, res, user) {
+  const token = createSessionToken(user);
+  const isHttps = req.secure || req.get('x-forwarded-proto') === 'https';
+  const cookieFlags = [
+    `${SESSION_COOKIE}=${encodeURIComponent(token)}`,
+    'HttpOnly',
+    'SameSite=Lax',
+    'Path=/',
+    `Max-Age=${SESSION_TTL_SEC}`
+  ];
+  if (isHttps) cookieFlags.push('Secure');
+  res.setHeader('Set-Cookie', cookieFlags.join('; '));
+}
+
 app.get(
   ['/login', '/login.html'],
   wrap(async (req, res) => {
@@ -269,6 +284,80 @@ app.get(
       return res.redirect('/');
     }
     return res.sendFile(path.join(__dirname, 'public', 'login.html'));
+  })
+);
+
+app.get(
+  ['/register', '/register.html'],
+  wrap(async (req, res) => {
+    if (await getAuthenticatedUser(req)) {
+      return res.redirect('/');
+    }
+    return res.sendFile(path.join(__dirname, 'public', 'register.html'));
+  })
+);
+
+app.post(
+  '/api/register',
+  wrap(async (req, res) => {
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    if (isRateLimited(`reg:${ip}`)) {
+      return res.status(429).json({ ok: false, error: 'Thao tác quá nhiều lần. Vui lòng thử lại sau 15 phút.' });
+    }
+
+    const username = normalizeUsername(req.body?.username);
+    const password = String(req.body?.password || '');
+    const fullName = String(req.body?.fullName || '').trim().slice(0, 80);
+    const nodeId = normalizeNodeId(req.body?.nodeId || '');
+    const claimPin = String(req.body?.claimPin || '').trim();
+    const deviceName = String(req.body?.deviceName || '').trim().slice(0, 60);
+
+    if (!/^[a-z0-9_.-]{3,32}$/.test(username)) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Tên tài khoản dài 3-32 ký tự, chỉ gồm chữ thường, số và _ . -'
+      });
+    }
+    if (password.length < 6) {
+      return res.status(400).json({ ok: false, error: 'Mật khẩu tối thiểu 6 ký tự.' });
+    }
+
+    // Nếu khách nhập kèm mã vòng đeo lúc đăng ký -> kiểm tra hợp lệ trước khi tạo tài khoản
+    if (nodeId || claimPin) {
+      if (!nodeId || !claimPin) {
+        return res.status(400).json({ ok: false, error: 'Vui lòng nhập đủ cả Mã vòng đeo và Mã kích hoạt (PIN).' });
+      }
+      const check = await db.verifyClaimable(nodeId, claimPin, username);
+      if (!check.ok) {
+        recordLoginFailure(`reg:${ip}`);
+        return res.status(check.status).json({ ok: false, error: check.error });
+      }
+    }
+
+    let createdUser;
+    try {
+      createdUser = await db.createUser({ username, password, fullName, role: 'customer' });
+    } catch (err) {
+      if (err.code === 'DUPLICATE') {
+        return res.status(409).json({ ok: false, error: `Tài khoản "${username}" đã được sử dụng.` });
+      }
+      throw err;
+    }
+
+    let device = null;
+    if (nodeId && claimPin) {
+      const claimed = await db.claimDevice({ nodeId, claimPin, username: createdUser.username, name: deviceName });
+      if (claimed.ok) device = claimed.device;
+    }
+
+    clearLoginFailures(`reg:${ip}`);
+    setSessionCookie(req, res, createdUser);
+
+    return res.status(201).json({
+      ok: true,
+      user: { username: createdUser.username, fullName: createdUser.fullName, role: createdUser.role },
+      device
+    });
   })
 );
 
@@ -290,18 +379,7 @@ app.post(
     }
 
     clearLoginFailures(ip);
-    const token = createSessionToken(user);
-    const isHttps = req.secure || req.get('x-forwarded-proto') === 'https';
-    const cookieFlags = [
-      `${SESSION_COOKIE}=${encodeURIComponent(token)}`,
-      'HttpOnly',
-      'SameSite=Lax',
-      'Path=/',
-      `Max-Age=${SESSION_TTL_SEC}`
-    ];
-    if (isHttps) cookieFlags.push('Secure');
-
-    res.setHeader('Set-Cookie', cookieFlags.join('; '));
+    setSessionCookie(req, res, user);
     return res.json({
       ok: true,
       user: { username: user.username, fullName: user.fullName, role: user.role }
@@ -366,6 +444,43 @@ app.get(
   })
 );
 
+// Khách hàng tự kích hoạt / liên kết vòng đeo vào tài khoản bằng Mã + PIN trên hộp
+app.post(
+  '/api/devices/claim',
+  requireUser,
+  wrap(async (req, res) => {
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    if (isRateLimited(`claim:${ip}`)) {
+      return res.status(429).json({ ok: false, error: 'Nhập sai mã PIN quá nhiều lần. Vui lòng thử lại sau 15 phút.' });
+    }
+
+    const nodeId = normalizeNodeId(req.body?.nodeId || '');
+    const claimPin = String(req.body?.claimPin || '').trim();
+    const name = String(req.body?.name || '').trim().slice(0, 60);
+
+    if (!nodeId || !claimPin) {
+      return res.status(400).json({ ok: false, error: 'Vui lòng nhập đầy đủ Mã vòng đeo và Mã PIN.' });
+    }
+
+    const result = await db.claimDevice({
+      nodeId,
+      claimPin,
+      username: req.user.username,
+      name
+    });
+
+    if (!result.ok) {
+      if (result.status === 403 || result.status === 404) {
+        recordLoginFailure(`claim:${ip}`);
+      }
+      return res.status(result.status).json({ ok: false, error: result.error });
+    }
+
+    clearLoginFailures(`claim:${ip}`);
+    return res.json({ ok: true, device: result.device });
+  })
+);
+
 // Endpoint cho ESP32 Gateway (x-api-key) hoặc nút Test của người dùng đã đăng nhập
 app.post(
   '/api/telemetry',
@@ -374,7 +489,7 @@ app.post(
     const body = req.body || {};
     const nodeId = normalizeNodeId(body.nodeId || 'NODE_01') || 'NODE_01';
     const rawStatus = String(body.status || 'GPS').trim().toUpperCase();
-    const status = ['ALERT', 'SAFE', 'GPS'].includes(rawStatus) ? rawStatus : 'GPS';
+    const status = ['ALERT', 'SAFE', 'GPS', 'SETFENCE'].includes(rawStatus) ? rawStatus : 'GPS';
 
     // Nếu gọi từ trình duyệt (không phải Gateway), chỉ cho phép gửi lên thiết bị mình sở hữu
     if (!req.isGateway) {
@@ -397,7 +512,7 @@ app.post(
     const uptime = toFiniteOrNull(body.uptime);
     const isAlert = status === 'ALERT';
 
-    const { device, record } = await db.recordTelemetry({
+    const { device, record, fenceUpdated } = await db.recordTelemetry({
       nodeId,
       status,
       isAlert,
@@ -410,18 +525,21 @@ app.post(
       uptime
     });
 
-    const tag = isAlert ? '[ALERT]' : `[${status}]`;
+    const tag = status === 'SETFENCE' ? '[SETFENCE]' : isAlert ? '[ALERT]' : `[${status}]`;
     console.log(
       `${tag} ${nodeId} | ${record.lat}, ${record.lng} | Cach tam: ${record.distanceM} m | RSSI: ${rssi ?? '--'} dBm`
     );
 
+    if (fenceUpdated) {
+      broadcastToDevice(device, { type: 'fence', device });
+    }
     broadcastToDevice(device, {
       type: 'telemetry',
       device,
       node: record
     });
 
-    return res.json({ ok: true, node: record, device });
+    return res.json({ ok: true, node: record, device, fenceUpdated });
   })
 );
 
@@ -476,7 +594,7 @@ app.get(
   requireAdmin,
   wrap(async (_req, res) => {
     const users = await db.listUsers();
-    const devices = await db.listDevicesForUser({ role: 'admin' });
+    const devices = await db.listDevicesForUser({ role: 'admin' }, true);
     res.json({ ok: true, users, devices });
   })
 );
@@ -572,9 +690,13 @@ app.post(
     const nodeId = normalizeNodeId(req.body?.nodeId);
     const ownerUsername = normalizeUsername(req.body?.ownerUsername || '');
     const name = req.body?.name !== undefined ? String(req.body.name).trim().slice(0, 60) : undefined;
+    const claimPin = String(req.body?.claimPin || '').trim();
 
     if (!/^[A-Z0-9_-]{2,24}$/.test(nodeId)) {
       return res.status(400).json({ ok: false, error: 'Mã thiết bị không hợp lệ (ví dụ: NODE_01).' });
+    }
+    if (claimPin && !/^[0-9]{4,12}$/.test(claimPin)) {
+      return res.status(400).json({ ok: false, error: 'Mã kích hoạt PIN phải gồm 4-12 chữ số (hoặc để trống để tự sinh).' });
     }
     if (ownerUsername) {
       const owner = await db.getUserByUsername(ownerUsername);
@@ -583,7 +705,7 @@ app.post(
       }
     }
 
-    const device = await db.assignDevice(nodeId, ownerUsername || null, name);
+    const device = await db.assignDevice(nodeId, ownerUsername || null, name, claimPin);
     return res.json({ ok: true, device });
   })
 );

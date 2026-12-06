@@ -476,17 +476,44 @@
               <label for="assignOwner">Khách hàng sở hữu</label>
               <select id="assignOwner"></select>
             </div>
+            <div>
+              <label for="assignPin">Mã PIN kích hoạt (để trống để tự sinh 6 số)</label>
+              <input id="assignPin" type="text" placeholder="vd: 123456" />
+            </div>
             <div class="note">
               Mã vòng đeo phải trùng với <code>#define NODE_ID</code> nạp trong mạch ESP32 Node của khách.
             </div>
-            <button type="submit" class="primary">Lưu gán thiết bị</button>
+            <button type="submit" class="primary">Lưu thiết bị</button>
           </form>
         </div>
       </div>
 
       <div class="panel">
         <div class="panel-header">
-          <span>Danh sách tài khoản &amp; thiết bị đang quản lý</span>
+          <span>Danh sách vòng đeo &amp; Mã PIN kích hoạt (in lên vỏ hộp)</span>
+          <button id="btnRefreshDevices" class="sm" type="button">Tải lại</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Mã vòng đeo</th>
+                <th>Tên thiết bị</th>
+                <th>Mã PIN kích hoạt</th>
+                <th>Khách hàng sở hữu</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="devicesTableBody">
+              <tr><td colspan="5" class="note">Đang tải...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <span>Danh sách tài khoản</span>
           <button id="btnRefreshAdmin" class="sm" type="button">Tải lại</button>
         </div>
         <div class="table-wrap">
@@ -508,13 +535,42 @@
       </div>
     </section>
 
-    <!-- THANH CHỌN THIẾT BỊ -->
+    <!-- THANH CHỌN THIẾT BỊ & KÍCH HOẠT VÒNG ĐEO -->
     <section class="device-bar">
       <div class="device-bar-left">
         <label for="deviceSelect" style="margin:0;font-weight:600;color:var(--text);">Thiết bị đang xem:</label>
         <select id="deviceSelect" class="inline-select"></select>
+        <button id="btnToggleClaim" class="success sm" type="button">+ Kích hoạt vòng đeo</button>
       </div>
       <div id="deviceOwnerNote" class="note"></div>
+    </section>
+
+    <!-- FORM KHÁCH HÀNG TỰ KÍCH HOẠT VÒNG ĐEO BẰNG MÃ + PIN -->
+    <section id="claimPanel" class="panel" style="display:none;">
+      <div class="panel-header">
+        <span>Kích hoạt vòng đeo mới bằng Mã &amp; PIN trên hộp</span>
+        <button id="btnCloseClaim" class="sm" type="button">Đóng</button>
+      </div>
+      <form id="claimDeviceForm" class="admin-form-body">
+        <div id="claimMsg" class="msg-box"></div>
+        <div class="stats-grid">
+          <div>
+            <label for="claimNodeId">Mã vòng đeo *</label>
+            <input id="claimNodeId" type="text" placeholder="vd: NODE_01" required />
+          </div>
+          <div>
+            <label for="claimPinInput">Mã PIN 6 số trên hộp *</label>
+            <input id="claimPinInput" type="text" placeholder="vd: 123456" required />
+          </div>
+          <div>
+            <label for="claimNameInput">Đặt tên gợi nhớ (tùy chọn)</label>
+            <input id="claimNameInput" type="text" placeholder="vd: Vòng đeo của bé" />
+          </div>
+          <div style="display:flex;align-items:flex-end;">
+            <button type="submit" class="success" style="width:100%;">Liên kết vào tài khoản</button>
+          </div>
+        </div>
+      </form>
     </section>
 
     <section id="statusBanner" class="banner">
@@ -592,7 +648,7 @@
             </div>
           </div>
           <div class="note">
-            Lưu ý: Vùng cảnh báo thực tế đang tính trực tiếp trên mạch Node (Node.ino). Hãy chỉnh cùng tọa độ ở cả hai nơi khi cần.
+            Mẹo chốt tâm trên vòng đeo: Ra ngoài trời chờ GPS nháy đèn, <strong>bấm giữ nút BOOT 3 giây</strong> trên vòng đeo để lưu vị trí đang đứng làm tâm an toàn (bản đồ sẽ tự động cập nhật theo).
           </div>
         </form>
 
@@ -629,8 +685,19 @@
       assignNodeId: document.getElementById('assignNodeId'),
       assignDeviceName: document.getElementById('assignDeviceName'),
       assignOwner: document.getElementById('assignOwner'),
+      assignPin: document.getElementById('assignPin'),
+      devicesTableBody: document.getElementById('devicesTableBody'),
+      btnRefreshDevices: document.getElementById('btnRefreshDevices'),
       usersTableBody: document.getElementById('usersTableBody'),
       btnRefreshAdmin: document.getElementById('btnRefreshAdmin'),
+      btnToggleClaim: document.getElementById('btnToggleClaim'),
+      btnCloseClaim: document.getElementById('btnCloseClaim'),
+      claimPanel: document.getElementById('claimPanel'),
+      claimDeviceForm: document.getElementById('claimDeviceForm'),
+      claimMsg: document.getElementById('claimMsg'),
+      claimNodeId: document.getElementById('claimNodeId'),
+      claimPinInput: document.getElementById('claimPinInput'),
+      claimNameInput: document.getElementById('claimNameInput'),
       deviceSelect: document.getElementById('deviceSelect'),
       deviceOwnerNote: document.getElementById('deviceOwnerNote'),
       wsDot: document.getElementById('wsDot'),
@@ -983,6 +1050,53 @@
         els.assignOwner.appendChild(opt);
       }
 
+      // Render bảng vòng đeo & Mã PIN (chỉ Admin thấy)
+      els.devicesTableBody.innerHTML = '';
+      for (const d of data.devices || []) {
+        const tr = document.createElement('tr');
+
+        const tdId = document.createElement('td');
+        tdId.style.fontWeight = '700';
+        tdId.textContent = d.nodeId;
+
+        const tdName = document.createElement('td');
+        tdName.textContent = d.name || d.nodeId;
+
+        const tdPin = document.createElement('td');
+        const pinCode = document.createElement('code');
+        pinCode.style.fontWeight = '700';
+        pinCode.style.background = '#f1f5f9';
+        pinCode.style.padding = '2px 7px';
+        pinCode.style.borderRadius = '5px';
+        pinCode.textContent = d.claimPin || '--';
+        tdPin.appendChild(pinCode);
+
+        const tdOwner = document.createElement('td');
+        tdOwner.textContent = d.ownerUsername || 'Chưa kích hoạt';
+
+        const tdAct = document.createElement('td');
+        const btnDelDev = document.createElement('button');
+        btnDelDev.type = 'button';
+        btnDelDev.className = 'sm danger';
+        btnDelDev.textContent = 'Xóa';
+        btnDelDev.addEventListener('click', async () => {
+          if (!confirm(`Xóa vòng đeo "${d.nodeId}" và toàn bộ lịch sử vị trí của nó?`)) return;
+          const r = await authFetch(`/api/admin/devices/${encodeURIComponent(d.nodeId)}`, { method: 'DELETE' });
+          if (r && r.ok) {
+            await loadAdminData();
+            renderSelectedDevice(false);
+          }
+        });
+        tdAct.appendChild(btnDelDev);
+
+        tr.appendChild(tdId);
+        tr.appendChild(tdName);
+        tr.appendChild(tdPin);
+        tr.appendChild(tdOwner);
+        tr.appendChild(tdAct);
+        els.devicesTableBody.appendChild(tr);
+      }
+
       // Render bảng tài khoản
       els.usersTableBody.innerHTML = '';
       for (const u of data.users) {
@@ -1059,6 +1173,48 @@
     });
 
     els.btnRefreshAdmin.addEventListener('click', loadAdminData);
+    els.btnRefreshDevices.addEventListener('click', loadAdminData);
+
+    // Form khách hàng tự kích hoạt vòng đeo bằng Mã + PIN
+    els.btnToggleClaim.addEventListener('click', () => {
+      const hidden = els.claimPanel.style.display === 'none';
+      els.claimPanel.style.display = hidden ? 'flex' : 'none';
+    });
+
+    els.btnCloseClaim.addEventListener('click', () => {
+      els.claimPanel.style.display = 'none';
+    });
+
+    els.claimDeviceForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const res = await authFetch('/api/devices/claim', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          nodeId: els.claimNodeId.value.trim(),
+          claimPin: els.claimPinInput.value.trim(),
+          name: els.claimNameInput.value.trim()
+        })
+      });
+      if (!res) return;
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok && data.device) {
+        showMsg(els.claimMsg, `Kích hoạt vòng đeo "${data.device.nodeId}" thành công!`, true);
+        els.claimDeviceForm.reset();
+        devicesMap.set(data.device.nodeId, data.device);
+        selectedNodeId = data.device.nodeId;
+        renderDeviceSelector();
+        renderSelectedDevice(true);
+        const hRes = await authFetch(`/api/history?nodeId=${encodeURIComponent(selectedNodeId)}`);
+        if (hRes && hRes.ok) {
+          const hData = await hRes.json();
+          historyList = hData.history || [];
+          renderHistory();
+        }
+      } else {
+        showMsg(els.claimMsg, data.error || 'Kích hoạt thất bại.', false);
+      }
+    });
 
     els.createUserForm.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -1092,13 +1248,18 @@
         body: JSON.stringify({
           nodeId: els.assignNodeId.value.trim(),
           name: els.assignDeviceName.value.trim(),
-          ownerUsername: els.assignOwner.value
+          ownerUsername: els.assignOwner.value,
+          claimPin: els.assignPin.value.trim()
         })
       });
       if (!res) return;
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.ok) {
-        showMsg(els.assignDeviceMsg, `Đã lưu thiết bị "${data.device.nodeId}" thành công!`, true);
+        showMsg(
+          els.assignDeviceMsg,
+          `Đã lưu "${data.device.nodeId}" (PIN: ${data.device.claimPin}) thành công!`,
+          true
+        );
         els.assignDeviceForm.reset();
         await loadAdminData();
         renderSelectedDevice(false);

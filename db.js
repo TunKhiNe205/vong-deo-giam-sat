@@ -38,6 +38,16 @@ function verifyPassword(plain, stored) {
   return crypto.timingSafeEqual(derived, expected);
 }
 
+function safeEqualText(a, b) {
+  const hashA = crypto.createHash('sha256').update(String(a)).digest();
+  const hashB = crypto.createHash('sha256').update(String(b)).digest();
+  return crypto.timingSafeEqual(hashA, hashB);
+}
+
+function generateClaimPin() {
+  return String(crypto.randomInt(100000, 1000000));
+}
+
 function normalizeUsername(raw) {
   return String(raw || '').trim().toLowerCase();
 }
@@ -46,11 +56,10 @@ function normalizeNodeId(raw) {
   return String(raw || '').trim().toUpperCase().slice(0, 24);
 }
 
-// ─── Định dạng chuẩn hóa trả về cho API ──────────────────────
-function formatDeviceRow(row) {
+function formatDeviceRow(row, includeSecret = false) {
   if (!row) return null;
   const hasTelemetry = row.last_lat !== null && row.last_lat !== undefined;
-  return {
+  const dev = {
     nodeId: row.node_id,
     name: row.name || row.node_id,
     ownerUsername: row.owner_username || null,
@@ -76,6 +85,10 @@ function formatDeviceRow(row) {
         }
       : null
   };
+  if (includeSecret) {
+    dev.claimPin = row.claim_pin || '';
+  }
+  return dev;
 }
 
 function formatHistoryRow(row) {
@@ -98,7 +111,7 @@ function formatHistoryRow(row) {
 // ═════════════════════════════════════════════════════════════
 //  BACKEND 1: POSTGRESQL (Neon / Supabase / Render Postgres)
 // ═════════════════════════════════════════════════════════════
-function createPostgresStore(connectionString, defaultFence) {
+function createPostgresStore(connectionString, defaultFence, defaultClaimPin) {
   const isLocal = /localhost|127\.0\.0\.1/i.test(connectionString);
   const pool = new Pool({
     connectionString,
@@ -121,6 +134,7 @@ function createPostgresStore(connectionString, defaultFence) {
         node_id TEXT PRIMARY KEY,
         name TEXT NOT NULL DEFAULT '',
         owner_username TEXT REFERENCES users(username) ON DELETE SET NULL,
+        claim_pin TEXT NOT NULL DEFAULT '',
         fence_lat DOUBLE PRECISION NOT NULL,
         fence_lng DOUBLE PRECISION NOT NULL,
         fence_radius_m DOUBLE PRECISION NOT NULL,
@@ -136,6 +150,8 @@ function createPostgresStore(connectionString, defaultFence) {
         last_uptime BIGINT,
         last_seen TIMESTAMPTZ
       );
+
+      ALTER TABLE devices ADD COLUMN IF NOT EXISTS claim_pin TEXT NOT NULL DEFAULT '';
 
       CREATE TABLE IF NOT EXISTS telemetry_history (
         id BIGSERIAL PRIMARY KEY,
@@ -157,7 +173,6 @@ function createPostgresStore(connectionString, defaultFence) {
         ON telemetry_history (node_id, id DESC);
     `);
 
-    // Bảo đảm tài khoản admin khởi tạo luôn tồn tại và đồng bộ mật khẩu từ biến môi trường
     const u = normalizeUsername(adminUser);
     const existing = await pool.query('SELECT username, password_hash FROM users WHERE username = $1', [u]);
     if (existing.rowCount === 0) {
@@ -173,14 +188,20 @@ function createPostgresStore(connectionString, defaultFence) {
       ]);
     }
 
-    // Nếu chưa có thiết bị nào, tạo sẵn NODE_01 mặc định khớp với Node.ino
     const devCount = await pool.query('SELECT COUNT(*)::int AS c FROM devices');
     if (devCount.rows[0].c === 0) {
       await pool.query(
-        `INSERT INTO devices (node_id, name, owner_username, fence_lat, fence_lng, fence_radius_m)
-         VALUES ($1, $2, NULL, $3, $4, $5) ON CONFLICT DO NOTHING`,
-        ['NODE_01', 'Vòng đeo 01', defaultFence.lat, defaultFence.lng, defaultFence.radiusM]
+        `INSERT INTO devices (node_id, name, owner_username, claim_pin, fence_lat, fence_lng, fence_radius_m)
+         VALUES ($1, $2, NULL, $3, $4, $5, $6) ON CONFLICT DO NOTHING`,
+        ['NODE_01', 'Vòng đeo 01', defaultClaimPin, defaultFence.lat, defaultFence.lng, defaultFence.radiusM]
       );
+    } else {
+      // Cấp PIN cho các thiết bị cũ chưa có PIN
+      const emptyPins = await pool.query("SELECT node_id FROM devices WHERE claim_pin = '' OR claim_pin IS NULL");
+      for (const row of emptyPins.rows) {
+        const pin = row.node_id === 'NODE_01' ? defaultClaimPin : generateClaimPin();
+        await pool.query('UPDATE devices SET claim_pin = $1 WHERE node_id = $2', [pin, row.node_id]);
+      }
     }
 
     return { mode: 'postgres' };
@@ -256,44 +277,79 @@ function createPostgresStore(connectionString, defaultFence) {
     return res.rowCount > 0;
   }
 
-  async function getDevice(nodeId) {
+  async function getDevice(nodeId, includeSecret = false) {
     const id = normalizeNodeId(nodeId);
     const res = await pool.query('SELECT * FROM devices WHERE node_id = $1', [id]);
-    return formatDeviceRow(res.rows[0]);
+    return formatDeviceRow(res.rows[0], includeSecret);
   }
 
-  async function listDevicesForUser(user) {
+  async function listDevicesForUser(user, includeSecret = false) {
     if (user.role === 'admin') {
       const res = await pool.query('SELECT * FROM devices ORDER BY node_id ASC');
-      return res.rows.map(formatDeviceRow);
+      return res.rows.map((r) => formatDeviceRow(r, includeSecret));
     }
     const res = await pool.query('SELECT * FROM devices WHERE owner_username = $1 ORDER BY node_id ASC', [
       normalizeUsername(user.username)
     ]);
-    return res.rows.map(formatDeviceRow);
+    return res.rows.map((r) => formatDeviceRow(r, false));
   }
 
-  async function assignDevice(nodeId, ownerUsername, name) {
+  async function assignDevice(nodeId, ownerUsername, name, claimPin) {
     const id = normalizeNodeId(nodeId);
     const owner = ownerUsername ? normalizeUsername(ownerUsername) : null;
     const cleanName = name ? String(name).trim() : id;
+    const cleanPin = claimPin ? String(claimPin).trim() : '';
 
-    const existing = await pool.query('SELECT node_id, name FROM devices WHERE node_id = $1', [id]);
+    const existing = await pool.query('SELECT node_id, name, claim_pin FROM devices WHERE node_id = $1', [id]);
     if (existing.rowCount === 0) {
+      const pinToUse = cleanPin || generateClaimPin();
       await pool.query(
-        `INSERT INTO devices (node_id, name, owner_username, fence_lat, fence_lng, fence_radius_m)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
-        [id, cleanName, owner, defaultFence.lat, defaultFence.lng, defaultFence.radiusM]
+        `INSERT INTO devices (node_id, name, owner_username, claim_pin, fence_lat, fence_lng, fence_radius_m)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [id, cleanName, owner, pinToUse, defaultFence.lat, defaultFence.lng, defaultFence.radiusM]
       );
     } else {
       const nextName = name !== undefined && String(name).trim() ? String(name).trim() : existing.rows[0].name;
-      await pool.query('UPDATE devices SET owner_username = $1, name = $2 WHERE node_id = $3', [
+      const nextPin = cleanPin || existing.rows[0].claim_pin || generateClaimPin();
+      await pool.query('UPDATE devices SET owner_username = $1, name = $2, claim_pin = $3 WHERE node_id = $4', [
         owner,
         nextName,
+        nextPin,
         id
       ]);
     }
-    return getDevice(id);
+    return getDevice(id, true);
+  }
+
+  // Kiểm tra khả năng kích hoạt thiết bị bằng mã & PIN
+  async function verifyClaimable(nodeId, claimPin, username = '') {
+    const id = normalizeNodeId(nodeId);
+    const res = await pool.query('SELECT node_id, owner_username, claim_pin FROM devices WHERE node_id = $1', [id]);
+    if (res.rowCount === 0) {
+      return { ok: false, status: 404, error: `Không tìm thấy mã vòng đeo "${id}".` };
+    }
+    const row = res.rows[0];
+    if (!row.claim_pin || !safeEqualText(String(claimPin || '').trim(), row.claim_pin)) {
+      return { ok: false, status: 403, error: 'Mã kích hoạt (PIN) không đúng.' };
+    }
+    const u = normalizeUsername(username);
+    if (row.owner_username && row.owner_username !== u) {
+      return { ok: false, status: 409, error: `Vòng đeo "${id}" đã được liên kết với tài khoản khác.` };
+    }
+    return { ok: true };
+  }
+
+  async function claimDevice({ nodeId, claimPin, username, name }) {
+    const check = await verifyClaimable(nodeId, claimPin, username);
+    if (!check.ok) return check;
+
+    const id = normalizeNodeId(nodeId);
+    const u = normalizeUsername(username);
+    const existing = await pool.query('SELECT name FROM devices WHERE node_id = $1', [id]);
+    const nextName = name && String(name).trim() ? String(name).trim().slice(0, 60) : existing.rows[0].name;
+
+    await pool.query('UPDATE devices SET owner_username = $1, name = $2 WHERE node_id = $3', [u, nextName, id]);
+    return { ok: true, device: await getDevice(id, false) };
   }
 
   async function deleteDevice(nodeId) {
@@ -307,7 +363,7 @@ function createPostgresStore(connectionString, defaultFence) {
     const existing = await getDevice(id);
     if (!existing) return null;
 
-    let newDist = existing.latest ? haversineDistance(existing.latest.lat, existing.latest.lng, lat, lng) : null;
+    const newDist = existing.latest ? haversineDistance(existing.latest.lat, existing.latest.lng, lat, lng) : null;
     await pool.query(
       `UPDATE devices
        SET fence_lat = $1, fence_lng = $2, fence_radius_m = $3,
@@ -322,17 +378,33 @@ function createPostgresStore(connectionString, defaultFence) {
     const id = normalizeNodeId(nodeId) || 'NODE_01';
     let dev = await getDevice(id);
     if (!dev) {
+      const pin = id === 'NODE_01' ? defaultClaimPin : generateClaimPin();
       await pool.query(
-        `INSERT INTO devices (node_id, name, owner_username, fence_lat, fence_lng, fence_radius_m)
-         VALUES ($1, $2, NULL, $3, $4, $5) ON CONFLICT DO NOTHING`,
-        [id, id, defaultFence.lat, defaultFence.lng, defaultFence.radiusM]
+        `INSERT INTO devices (node_id, name, owner_username, claim_pin, fence_lat, fence_lng, fence_radius_m)
+         VALUES ($1, $2, NULL, $3, $4, $5, $6) ON CONFLICT DO NOTHING`,
+        [id, id, pin, defaultFence.lat, defaultFence.lng, defaultFence.radiusM]
       );
       dev = await getDevice(id);
     }
 
     const cleanLat = Number(lat.toFixed(6));
     const cleanLng = Number(lng.toFixed(6));
+
+    // Nếu Node gửi gói SETFENCE (người dùng vừa bấm giữ nút BOOT 3 giây chốt vị trí mới)
+    let fenceUpdated = false;
+    if (status === 'SETFENCE') {
+      await pool.query('UPDATE devices SET fence_lat = $1, fence_lng = $2 WHERE node_id = $3', [
+        cleanLat,
+        cleanLng,
+        id
+      ]);
+      dev.fence.lat = cleanLat;
+      dev.fence.lng = cleanLng;
+      fenceUpdated = true;
+    }
+
     const distanceM = haversineDistance(cleanLat, cleanLng, dev.fence.lat, dev.fence.lng);
+    const storedStatus = status === 'SETFENCE' ? 'SAFE' : status;
     const now = new Date();
 
     await pool.query(
@@ -341,7 +413,7 @@ function createPostgresStore(connectionString, defaultFence) {
            last_distance_m = $5, last_hdop = $6, last_satellites = $7,
            last_rssi = $8, last_snr = $9, last_uptime = $10, last_seen = $11
        WHERE node_id = $12`,
-      [status, Boolean(isAlert), cleanLat, cleanLng, distanceM, hdop, satellites, rssi, snr, uptime, now, id]
+      [storedStatus, Boolean(isAlert), cleanLat, cleanLng, distanceM, hdop, satellites, rssi, snr, uptime, now, id]
     );
 
     const ins = await pool.query(
@@ -349,10 +421,9 @@ function createPostgresStore(connectionString, defaultFence) {
         (node_id, status, is_alert, lat, lng, distance_m, hdop, satellites, rssi, snr, uptime, created_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
        RETURNING *`,
-      [id, status, Boolean(isAlert), cleanLat, cleanLng, distanceM, hdop, satellites, rssi, snr, uptime, now]
+      [id, storedStatus, Boolean(isAlert), cleanLat, cleanLng, distanceM, hdop, satellites, rssi, snr, uptime, now]
     );
 
-    // Giữ tối đa 300 bản ghi gần nhất cho mỗi thiết bị để tiết kiệm dung lượng Free tier
     await pool.query(
       `DELETE FROM telemetry_history
        WHERE node_id = $1 AND id NOT IN (
@@ -362,7 +433,7 @@ function createPostgresStore(connectionString, defaultFence) {
     );
 
     const updatedDevice = await getDevice(id);
-    return { device: updatedDevice, record: formatHistoryRow(ins.rows[0]) };
+    return { device: updatedDevice, record: formatHistoryRow(ins.rows[0]), fenceUpdated };
   }
 
   async function getHistory(nodeId, limit = MAX_HISTORY_PER_DEVICE) {
@@ -395,6 +466,8 @@ function createPostgresStore(connectionString, defaultFence) {
     getDevice,
     listDevicesForUser,
     assignDevice,
+    verifyClaimable,
+    claimDevice,
     deleteDevice,
     updateFence,
     recordTelemetry,
@@ -407,7 +480,7 @@ function createPostgresStore(connectionString, defaultFence) {
 // ═════════════════════════════════════════════════════════════
 //  BACKEND 2: FILE JSON CỤC BỘ (dùng khi chưa cấu hình DATABASE_URL)
 // ═════════════════════════════════════════════════════════════
-function createLocalJsonStore(defaultFence) {
+function createLocalJsonStore(defaultFence, defaultClaimPin) {
   let mem = { users: {}, devices: {}, history: {} };
 
   function loadFromDisk() {
@@ -454,6 +527,7 @@ function createLocalJsonStore(defaultFence) {
         node_id: 'NODE_01',
         name: 'Vòng đeo 01',
         owner_username: null,
+        claim_pin: defaultClaimPin,
         fence_lat: defaultFence.lat,
         fence_lng: defaultFence.lng,
         fence_radius_m: defaultFence.radiusM,
@@ -469,6 +543,12 @@ function createLocalJsonStore(defaultFence) {
         last_uptime: null,
         last_seen: null
       };
+    } else {
+      for (const d of Object.values(mem.devices)) {
+        if (!d.claim_pin) {
+          d.claim_pin = d.node_id === 'NODE_01' ? defaultClaimPin : generateClaimPin();
+        }
+      }
     }
     saveToDisk();
     return { mode: 'local' };
@@ -534,26 +614,29 @@ function createLocalJsonStore(defaultFence) {
     return true;
   }
 
-  async function getDevice(nodeId) {
+  async function getDevice(nodeId, includeSecret = false) {
     const id = normalizeNodeId(nodeId);
-    return formatDeviceRow(mem.devices[id]);
+    return formatDeviceRow(mem.devices[id], includeSecret);
   }
 
-  async function listDevicesForUser(user) {
+  async function listDevicesForUser(user, includeSecret = false) {
     const all = Object.values(mem.devices).sort((a, b) => a.node_id.localeCompare(b.node_id));
-    if (user.role === 'admin') return all.map(formatDeviceRow);
+    if (user.role === 'admin') return all.map((r) => formatDeviceRow(r, includeSecret));
     const u = normalizeUsername(user.username);
-    return all.filter((d) => d.owner_username === u).map(formatDeviceRow);
+    return all.filter((d) => d.owner_username === u).map((r) => formatDeviceRow(r, false));
   }
 
-  async function assignDevice(nodeId, ownerUsername, name) {
+  async function assignDevice(nodeId, ownerUsername, name, claimPin) {
     const id = normalizeNodeId(nodeId);
     const owner = ownerUsername ? normalizeUsername(ownerUsername) : null;
+    const cleanPin = claimPin ? String(claimPin).trim() : '';
+
     if (!mem.devices[id]) {
       mem.devices[id] = {
         node_id: id,
         name: name ? String(name).trim() : id,
         owner_username: owner,
+        claim_pin: cleanPin || generateClaimPin(),
         fence_lat: defaultFence.lat,
         fence_lng: defaultFence.lng,
         fence_radius_m: defaultFence.radiusM,
@@ -574,9 +657,44 @@ function createLocalJsonStore(defaultFence) {
       if (name !== undefined && String(name).trim()) {
         mem.devices[id].name = String(name).trim();
       }
+      if (cleanPin) {
+        mem.devices[id].claim_pin = cleanPin;
+      } else if (!mem.devices[id].claim_pin) {
+        mem.devices[id].claim_pin = generateClaimPin();
+      }
     }
     saveToDisk();
-    return getDevice(id);
+    return getDevice(id, true);
+  }
+
+  async function verifyClaimable(nodeId, claimPin, username = '') {
+    const id = normalizeNodeId(nodeId);
+    const d = mem.devices[id];
+    if (!d) {
+      return { ok: false, status: 404, error: `Không tìm thấy mã vòng đeo "${id}".` };
+    }
+    if (!d.claim_pin || !safeEqualText(String(claimPin || '').trim(), d.claim_pin)) {
+      return { ok: false, status: 403, error: 'Mã kích hoạt (PIN) không đúng.' };
+    }
+    const u = normalizeUsername(username);
+    if (d.owner_username && d.owner_username !== u) {
+      return { ok: false, status: 409, error: `Vòng đeo "${id}" đã được liên kết với tài khoản khác.` };
+    }
+    return { ok: true };
+  }
+
+  async function claimDevice({ nodeId, claimPin, username, name }) {
+    const check = await verifyClaimable(nodeId, claimPin, username);
+    if (!check.ok) return check;
+
+    const id = normalizeNodeId(nodeId);
+    const u = normalizeUsername(username);
+    mem.devices[id].owner_username = u;
+    if (name && String(name).trim()) {
+      mem.devices[id].name = String(name).trim().slice(0, 60);
+    }
+    saveToDisk();
+    return { ok: true, device: await getDevice(id, false) };
   }
 
   async function deleteDevice(nodeId) {
@@ -605,15 +723,25 @@ function createLocalJsonStore(defaultFence) {
   async function recordTelemetry({ nodeId, status, isAlert, lat, lng, hdop, satellites, rssi, snr, uptime }) {
     const id = normalizeNodeId(nodeId) || 'NODE_01';
     if (!mem.devices[id]) {
-      await assignDevice(id, null, id);
+      const pin = id === 'NODE_01' ? defaultClaimPin : generateClaimPin();
+      await assignDevice(id, null, id, pin);
     }
     const d = mem.devices[id];
     const cleanLat = Number(lat.toFixed(6));
     const cleanLng = Number(lng.toFixed(6));
+
+    let fenceUpdated = false;
+    if (status === 'SETFENCE') {
+      d.fence_lat = cleanLat;
+      d.fence_lng = cleanLng;
+      fenceUpdated = true;
+    }
+
     const distanceM = haversineDistance(cleanLat, cleanLng, d.fence_lat, d.fence_lng);
+    const storedStatus = status === 'SETFENCE' ? 'SAFE' : status;
     const nowIso = new Date().toISOString();
 
-    d.last_status = status;
+    d.last_status = storedStatus;
     d.is_alert = Boolean(isAlert);
     d.last_lat = cleanLat;
     d.last_lng = cleanLng;
@@ -627,7 +755,7 @@ function createLocalJsonStore(defaultFence) {
 
     const rec = {
       node_id: id,
-      status,
+      status: storedStatus,
       is_alert: Boolean(isAlert),
       lat: cleanLat,
       lng: cleanLng,
@@ -646,7 +774,7 @@ function createLocalJsonStore(defaultFence) {
     }
     saveToDisk();
 
-    return { device: formatDeviceRow(d), record: formatHistoryRow(rec) };
+    return { device: formatDeviceRow(d), record: formatHistoryRow(rec), fenceUpdated };
   }
 
   async function getHistory(nodeId, limit = MAX_HISTORY_PER_DEVICE) {
@@ -673,6 +801,8 @@ function createLocalJsonStore(defaultFence) {
     getDevice,
     listDevicesForUser,
     assignDevice,
+    verifyClaimable,
+    claimDevice,
     deleteDevice,
     updateFence,
     recordTelemetry,
@@ -682,12 +812,12 @@ function createLocalJsonStore(defaultFence) {
   };
 }
 
-function createDatabase(defaultFence) {
+function createDatabase(defaultFence, defaultClaimPin = '123456') {
   const url = String(process.env.DATABASE_URL || '').trim();
   if (url) {
-    return createPostgresStore(url, defaultFence);
+    return createPostgresStore(url, defaultFence, defaultClaimPin);
   }
-  return createLocalJsonStore(defaultFence);
+  return createLocalJsonStore(defaultFence, defaultClaimPin);
 }
 
 module.exports = {
@@ -695,6 +825,7 @@ module.exports = {
   hashPassword,
   verifyPassword,
   haversineDistance,
+  generateClaimPin,
   normalizeUsername,
   normalizeNodeId
 };

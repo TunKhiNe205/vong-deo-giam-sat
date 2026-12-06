@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Đăng ký tài khoản — Giám sát Vòng đeo LoRa + GPS</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #0284c7;
+      --accent-hover: #0369a1;
+      --error: #b91c1c;
+      --error-bg: #fee2e2;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 26px 24px;
+      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.08);
+    }
+
+    h1 { font-size: 1.25rem; font-weight: 700; margin-bottom: 6px; }
+    .sub { color: var(--muted); font-size: 0.86rem; margin-bottom: 18px; }
+    .field { margin-bottom: 12px; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+    label {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+
+    input {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: var(--text);
+      font-size: 0.92rem;
+      outline: none;
+    }
+
+    input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.15);
+    }
+
+    .divider {
+      margin: 14px 0 12px;
+      padding-top: 12px;
+      border-top: 1px dashed var(--border);
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .hint {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+
+    button {
+      width: 100%;
+      padding: 10px 14px;
+      border: none;
+      border-radius: 8px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      margin-top: 6px;
+      transition: background 0.15s;
+    }
+
+    button:hover { background: var(--accent-hover); }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    .error {
+      display: none;
+      margin-bottom: 14px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: var(--error-bg);
+      border: 1px solid #ef4444;
+      color: var(--error);
+      font-size: 0.85rem;
+    }
+
+    .footer-link {
+      margin-top: 16px;
+      text-align: center;
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+
+    .footer-link a {
+      color: var(--accent);
+      font-weight: 600;
+      text-decoration: none;
+    }
+
+    .footer-link a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Tạo tài khoản khách hàng</h1>
+    <div class="sub">Đăng ký để theo dõi vòng đeo LoRa + GPS của bạn</div>
+
+    <div id="errorBox" class="error"></div>
+
+    <form id="registerForm">
+      <div class="field">
+        <label for="fullName">Họ và tên</label>
+        <input id="fullName" type="text" placeholder="vd: Nguyễn Văn A" required autofocus />
+      </div>
+      <div class="field">
+        <label for="username">Tên tài khoản (viết liền không dấu) *</label>
+        <input id="username" type="text" placeholder="vd: nguyenvana" autocomplete="username" required />
+      </div>
+      <div class="row">
+        <div class="field">
+          <label for="password">Mật khẩu (≥ 6 ký tự) *</label>
+          <input id="password" type="password" minlength="6" autocomplete="new-password" required />
+        </div>
+        <div class="field">
+          <label for="confirmPassword">Nhập lại mật khẩu *</label>
+          <input id="confirmPassword" type="password" minlength="6" autocomplete="new-password" required />
+        </div>
+      </div>
+
+      <div class="divider">Kích hoạt vòng đeo ngay (tùy chọn)</div>
+      <div class="hint">Nhập mã vòng đeo và mã PIN 6 số in trên vỏ hộp (có thể bỏ trống và thêm sau khi đăng nhập).</div>
+      <div class="row">
+        <div class="field">
+          <label for="nodeId">Mã vòng đeo</label>
+          <input id="nodeId" type="text" placeholder="vd: NODE_01" />
+        </div>
+        <div class="field">
+          <label for="claimPin">Mã PIN kích hoạt</label>
+          <input id="claimPin" type="text" placeholder="vd: 123456" />
+        </div>
+      </div>
+
+      <button id="btnSubmit" type="submit">Đăng ký &amp; Vào hệ thống</button>
+    </form>
+
+    <div class="footer-link">
+      Đã có tài khoản? <a href="/login">Đăng nhập</a>
+    </div>
+  </div>
+
+  <script>
+    const form = document.getElementById('registerForm');
+    const errorBox = document.getElementById('errorBox');
+    const btnSubmit = document.getElementById('btnSubmit');
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errorBox.style.display = 'none';
+
+      const password = document.getElementById('password').value;
+      const confirmPassword = document.getElementById('confirmPassword').value;
+      if (password !== confirmPassword) {
+        errorBox.textContent = 'Mật khẩu nhập lại không khớp.';
+        errorBox.style.display = 'block';
+        return;
+      }
+
+      btnSubmit.disabled = true;
+      btnSubmit.textContent = 'Đang tạo tài khoản...';
+
+      try {
+        const res = await fetch('/api/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            fullName: document.getElementById('fullName').value.trim(),
+            username: document.getElementById('username').value.trim(),
+            password,
+            nodeId: document.getElementById('nodeId').value.trim(),
+            claimPin: document.getElementById('claimPin').value.trim()
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.ok) {
+          window.location.href = '/';
+          return;
+        }
+        errorBox.textContent = data.error || 'Đăng ký thất bại.';
+        errorBox.style.display = 'block';
+      } catch (_err) {
+        errorBox.textContent = 'Không kết nối được tới Server.';
+        errorBox.style.display = 'block';
+      } finally {
+        btnSubmit.disabled = false;
+        btnSubmit.textContent = 'Đăng ký & Vào hệ thống';
+      }
+    });
+  </script>
+</body>
+</html>
