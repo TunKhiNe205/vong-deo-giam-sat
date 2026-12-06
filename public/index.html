@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Giám sát Vòng đeo LoRa + GPS</title>
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    crossorigin=""
+  />
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --safe: #16a34a;
+      --safe-bg: rgba(22, 163, 74, 0.16);
+      --alert: #dc2626;
+      --alert-bg: rgba(220, 38, 38, 0.22);
+      --accent: #38bdf8;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 16px;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 18px;
+    }
+
+    header h1 {
+      font-size: 1.2rem;
+      font-weight: 700;
+    }
+
+    .header-sub {
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.6);
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #64748b;
+    }
+
+    .dot.online { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+    .dot.offline { background: #ef4444; }
+
+    .banner {
+      border-radius: 12px;
+      padding: 16px 20px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .banner.safe {
+      background: var(--safe-bg);
+      border-color: var(--safe);
+    }
+
+    .banner.alert {
+      background: var(--alert-bg);
+      border-color: var(--alert);
+      animation: pulseAlert 1s infinite alternate;
+    }
+
+    @keyframes pulseAlert {
+      from { box-shadow: 0 0 0 rgba(220, 38, 38, 0.2); }
+      to   { box-shadow: 0 0 22px rgba(220, 38, 38, 0.55); }
+    }
+
+    .banner-title {
+      font-size: 1.15rem;
+      font-weight: 700;
+    }
+
+    .banner-desc {
+      font-size: 0.9rem;
+      color: #e2e8f0;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+    }
+
+    .stat-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+
+    .stat-label {
+      color: var(--muted);
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .stat-value {
+      font-size: 1.25rem;
+      font-weight: 700;
+      margin-top: 4px;
+      word-break: break-word;
+    }
+
+    .stat-extra {
+      color: var(--muted);
+      font-size: 0.82rem;
+      margin-top: 4px;
+    }
+
+    .main-grid {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 16px;
+    }
+
+    @media (max-width: 900px) {
+      .main-grid { grid-template-columns: 1fr; }
+    }
+
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .panel-header {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-weight: 600;
+      font-size: 0.95rem;
+    }
+
+    #map {
+      width: 100%;
+      height: 440px;
+      background: #0b1220;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 12px 16px;
+      border-top: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.35);
+      align-items: center;
+    }
+
+    button, .btn-link {
+      background: #334155;
+      color: var(--text);
+      border: 1px solid #475569;
+      padding: 7px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.84rem;
+      font-weight: 600;
+      text-decoration: none;
+      transition: background 0.15s;
+    }
+
+    button:hover, .btn-link:hover { background: #475569; }
+    button.primary { background: #0284c7; border-color: #0ea5e9; }
+    button.primary:hover { background: #0369a1; }
+    button.danger { background: #b91c1c; border-color: #ef4444; }
+    button.danger:hover { background: #991b1b; }
+    button.success { background: #15803d; border-color: #22c55e; }
+    button.success:hover { background: #166534; }
+
+    .fence-form {
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .field-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    label {
+      display: block;
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-bottom: 3px;
+    }
+
+    input {
+      width: 100%;
+      padding: 7px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+      font-size: 0.88rem;
+    }
+
+    .log-list {
+      max-height: 290px;
+      overflow-y: auto;
+      padding: 8px 16px 14px;
+    }
+
+    .log-item {
+      padding: 8px 0;
+      border-bottom: 1px solid rgba(51, 65, 85, 0.6);
+      font-size: 0.83rem;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .log-item:last-child { border-bottom: none; }
+
+    .tag {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-size: 0.74rem;
+      font-weight: 700;
+    }
+
+    .tag.ALERT { background: var(--alert-bg); color: #fca5a5; }
+    .tag.SAFE, .tag.GPS { background: var(--safe-bg); color: #86efac; }
+
+    .note {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Hệ thống Giám sát Vòng đeo LoRa + GPS</h1>
+        <div class="header-sub">Node ESP32 (LoRa + GPS NEO-6M) &rarr; Gateway ESP32 &rarr; Node.js Server</div>
+      </div>
+      <div class="header-actions">
+        <button id="btnSound" type="button">Âm thanh cảnh báo: Tắt</button>
+        <div class="badge">
+          <span id="wsDot" class="dot"></span>
+          <span id="wsText">Đang kết nối...</span>
+        </div>
+        <button id="btnLogout" type="button">Đăng xuất</button>
+      </div>
+    </header>
+
+    <section id="statusBanner" class="banner">
+      <div>
+        <div id="bannerTitle" class="banner-title">Đang chờ dữ liệu từ Gateway...</div>
+        <div id="bannerDesc" class="banner-desc">Khi Gateway nhận gói LoRa và đẩy lên Server, vị trí sẽ hiển thị tại đây.</div>
+      </div>
+      <a id="gmapLink" class="btn-link" href="#" target="_blank" rel="noopener noreferrer" style="display:none;">
+        Mở Google Maps
+      </a>
+    </section>
+
+    <section class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">Thiết bị / Trạng thái</div>
+        <div id="statNode" class="stat-value">--</div>
+        <div id="statTime" class="stat-extra">Chưa có cập nhật</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Tọa độ GPS</div>
+        <div id="statCoords" class="stat-value">--, --</div>
+        <div id="statSats" class="stat-extra">Vệ tinh: -- | HDOP: --</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Khoảng cách tới tâm</div>
+        <div id="statDistance" class="stat-value">-- m</div>
+        <div id="statRadius" class="stat-extra">Bán kính vùng an toàn: -- m</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Tín hiệu LoRa</div>
+        <div id="statRssi" class="stat-value">-- dBm</div>
+        <div id="statSnr" class="stat-extra">SNR: -- dB</div>
+      </div>
+    </section>
+
+    <section class="main-grid">
+      <div class="panel">
+        <div class="panel-header">
+          <span>Bản đồ theo dõi thời gian thực</span>
+          <span id="pickHint" class="note"></span>
+        </div>
+        <div id="map"></div>
+        <div class="toolbar">
+          <button id="btnCenter" class="primary" type="button">Căn giữa vòng đeo</button>
+          <button id="btnPickFence" type="button">Chọn tâm trên bản đồ</button>
+          <button id="btnClearHistory" type="button">Xóa vết đường đi</button>
+          <span style="flex:1"></span>
+          <button id="btnDemoSafe" class="success" type="button">Test: An toàn</button>
+          <button id="btnDemoAlert" class="danger" type="button">Test: Ngoài vùng</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <span>Cài đặt vùng hiển thị &amp; Nhật ký</span>
+        </div>
+        <form id="fenceForm" class="fence-form">
+          <div class="field-row">
+            <div>
+              <label for="fenceLat">Vĩ độ tâm (Lat)</label>
+              <input id="fenceLat" type="number" step="0.000001" required />
+            </div>
+            <div>
+              <label for="fenceLng">Kinh độ tâm (Lng)</label>
+              <input id="fenceLng" type="number" step="0.000001" required />
+            </div>
+          </div>
+          <div class="field-row">
+            <div>
+              <label for="fenceRadius">Bán kính hiển thị (mét)</label>
+              <input id="fenceRadius" type="number" step="1" min="5" required />
+            </div>
+            <div style="display:flex;align-items:flex-end;">
+              <button type="submit" class="primary" style="width:100%;">Lưu vùng hiển thị</button>
+            </div>
+          </div>
+          <div class="note">
+            Lưu ý: Vùng cảnh báo thực tế đang tính trực tiếp trên mạch Node (Node.ino). Hãy chỉnh cùng tọa độ ở cả hai nơi khi cần.
+          </div>
+        </form>
+
+        <div class="panel-header" style="border-top:none;">
+          <span>Lịch sử gói tin gần nhất</span>
+          <span id="historyCount" class="note">0 bản ghi</span>
+        </div>
+        <div id="logList" class="log-list">
+          <div class="note">Chưa có bản ghi nào.</div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    crossorigin=""
+  ></script>
+  <script>
+    const els = {
+      wsDot: document.getElementById('wsDot'),
+      wsText: document.getElementById('wsText'),
+      btnSound: document.getElementById('btnSound'),
+      statusBanner: document.getElementById('statusBanner'),
+      bannerTitle: document.getElementById('bannerTitle'),
+      bannerDesc: document.getElementById('bannerDesc'),
+      gmapLink: document.getElementById('gmapLink'),
+      statNode: document.getElementById('statNode'),
+      statTime: document.getElementById('statTime'),
+      statCoords: document.getElementById('statCoords'),
+      statSats: document.getElementById('statSats'),
+      statDistance: document.getElementById('statDistance'),
+      statRadius: document.getElementById('statRadius'),
+      statRssi: document.getElementById('statRssi'),
+      statSnr: document.getElementById('statSnr'),
+      fenceLat: document.getElementById('fenceLat'),
+      fenceLng: document.getElementById('fenceLng'),
+      fenceRadius: document.getElementById('fenceRadius'),
+      fenceForm: document.getElementById('fenceForm'),
+      btnCenter: document.getElementById('btnCenter'),
+      btnPickFence: document.getElementById('btnPickFence'),
+      btnClearHistory: document.getElementById('btnClearHistory'),
+      btnDemoSafe: document.getElementById('btnDemoSafe'),
+      btnDemoAlert: document.getElementById('btnDemoAlert'),
+      pickHint: document.getElementById('pickHint'),
+      logList: document.getElementById('logList'),
+      historyCount: document.getElementById('historyCount')
+    };
+
+    let currentFence = { lat: 10.883563, lng: 106.780497, radiusM: 100 };
+    let currentNode = null;
+    let historyList = [];
+    let pickingFence = false;
+    let soundEnabled = false;
+    let audioCtx = null;
+
+    // Khởi tạo bản đồ Leaflet
+    let map = null;
+    let fenceCircle = null;
+    let fenceMarker = null;
+    let nodeMarker = null;
+    let historyLine = null;
+
+    if (typeof L !== 'undefined') {
+      map = L.map('map').setView([currentFence.lat, currentFence.lng], 17);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap contributors'
+      }).addTo(map);
+
+      fenceCircle = L.circle([currentFence.lat, currentFence.lng], {
+        radius: currentFence.radiusM,
+        color: '#22c55e',
+        fillColor: '#22c55e',
+        fillOpacity: 0.14,
+        weight: 2
+      }).addTo(map);
+
+      fenceMarker = L.circleMarker([currentFence.lat, currentFence.lng], {
+        radius: 6,
+        color: '#ffffff',
+        fillColor: '#0284c7',
+        fillOpacity: 1,
+        weight: 2
+      }).addTo(map).bindTooltip('Tâm vùng an toàn');
+
+      historyLine = L.polyline([], {
+        color: '#38bdf8',
+        weight: 3,
+        opacity: 0.75
+      }).addTo(map);
+
+      map.on('click', (e) => {
+        if (!pickingFence) return;
+        els.fenceLat.value = e.latlng.lat.toFixed(6);
+        els.fenceLng.value = e.latlng.lng.toFixed(6);
+        pickingFence = false;
+        els.pickHint.textContent = 'Đã chọn tọa độ mới, hãy bấm "Lưu vùng hiển thị".';
+        els.btnPickFence.textContent = 'Chọn tâm trên bản đồ';
+      });
+    } else {
+      document.getElementById('map').innerHTML =
+        '<div style="padding:24px;color:#94a3b8;">Không tải được bản đồ Leaflet (cần kết nối Internet để tải tile OpenStreetMap). Các thông số GPS vẫn cập nhật bình thường.</div>';
+    }
+
+    function playBeep() {
+      if (!soundEnabled) return;
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1100, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.3);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.3);
+      } catch (_err) {
+        // Bỏ qua nếu trình duyệt chặn autoplay audio
+      }
+    }
+
+    function renderFence(fence) {
+      currentFence = fence;
+      els.fenceLat.value = fence.lat;
+      els.fenceLng.value = fence.lng;
+      els.fenceRadius.value = fence.radiusM;
+      els.statRadius.textContent = `Bán kính vùng an toàn: ${fence.radiusM} m`;
+
+      if (fenceCircle && fenceMarker) {
+        fenceCircle.setLatLng([fence.lat, fence.lng]);
+        fenceCircle.setRadius(fence.radiusM);
+        fenceMarker.setLatLng([fence.lat, fence.lng]);
+      }
+    }
+
+    function renderNode(node) {
+      currentNode = node;
+      if (!node) return;
+
+      const isAlert = Boolean(node.isAlert || node.status === 'ALERT');
+      els.statusBanner.className = `banner ${isAlert ? 'alert' : 'safe'}`;
+      els.bannerTitle.textContent = isAlert
+        ? `CẢNH BÁO: ${node.nodeId} ĐÃ RA NGOÀI VÙNG AN TOÀN!`
+        : `${node.nodeId} ĐANG TRONG VÙNG AN TOÀN`;
+      els.bannerDesc.textContent = isAlert
+        ? `Cách tâm ${node.distanceM} m (vượt bán kính ${currentFence.radiusM} m).`
+        : `Vị trí cách tâm ${node.distanceM} m — Hệ thống đang giám sát liên tục.`;
+
+      els.gmapLink.style.display = 'inline-block';
+      els.gmapLink.href = `https://maps.google.com/?q=${node.lat},${node.lng}`;
+
+      els.statNode.textContent = `${node.nodeId} (${node.status})`;
+      els.statTime.textContent = `Cập nhật: ${new Date(node.timestamp).toLocaleTimeString('vi-VN')}`;
+      els.statCoords.textContent = `${node.lat.toFixed(6)}, ${node.lng.toFixed(6)}`;
+      els.statSats.textContent = `Vệ tinh: ${node.satellites ?? '--'} | HDOP: ${node.hdop ?? '--'}`;
+      els.statDistance.textContent = `${node.distanceM} m`;
+      els.statRssi.textContent = `${node.rssi ?? '--'} dBm`;
+      els.statSnr.textContent = `SNR: ${node.snr ?? '--'} dB`;
+
+      if (map) {
+        const color = isAlert ? '#ef4444' : '#22c55e';
+        if (!nodeMarker) {
+          nodeMarker = L.circleMarker([node.lat, node.lng], {
+            radius: 9,
+            color: '#ffffff',
+            fillColor: color,
+            fillOpacity: 1,
+            weight: 2.5
+          }).addTo(map);
+        } else {
+          nodeMarker.setLatLng([node.lat, node.lng]);
+          nodeMarker.setStyle({ fillColor: color });
+        }
+        nodeMarker.bindPopup(
+          `${node.nodeId} [${node.status}]<br>Lat: ${node.lat}<br>Lng: ${node.lng}<br>Cách tâm: ${node.distanceM} m`
+        );
+
+        if (fenceCircle) {
+          fenceCircle.setStyle({ color, fillColor: color });
+        }
+      }
+    }
+
+    function renderHistory() {
+      const recent = historyList.slice(-20).reverse();
+      els.historyCount.textContent = `${historyList.length} bản ghi`;
+
+      if (historyLine && map) {
+        historyLine.setLatLngs(historyList.map((p) => [p.lat, p.lng]));
+      }
+
+      if (recent.length === 0) {
+        els.logList.innerHTML = '<div class="note">Chưa có bản ghi nào.</div>';
+        return;
+      }
+
+      els.logList.innerHTML = '';
+      for (const item of recent) {
+        const row = document.createElement('div');
+        row.className = 'log-item';
+
+        const left = document.createElement('div');
+        const badge = document.createElement('span');
+        badge.className = `tag ${item.status}`;
+        badge.textContent = item.status;
+
+        const coordSpan = document.createElement('span');
+        coordSpan.style.marginLeft = '8px';
+        coordSpan.textContent = `${item.lat.toFixed(5)}, ${item.lng.toFixed(5)} (${item.distanceM}m)`;
+
+        left.appendChild(badge);
+        left.appendChild(coordSpan);
+
+        const right = document.createElement('div');
+        right.className = 'note';
+        right.textContent = new Date(item.timestamp).toLocaleTimeString('vi-VN');
+
+        row.appendChild(left);
+        row.appendChild(right);
+        els.logList.appendChild(row);
+      }
+    }
+
+    function applyState(state) {
+      if (state.fence) renderFence(state.fence);
+      historyList = Array.isArray(state.history) ? state.history : [];
+      renderHistory();
+
+      const nodeIds = Object.keys(state.nodes || {});
+      if (nodeIds.length > 0) {
+        const latest = state.nodes[nodeIds[0]];
+        renderNode(latest);
+        if (map) map.setView([latest.lat, latest.lng], 17);
+      }
+    }
+
+    // Kết nối WebSocket real-time
+    function connectWS() {
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const ws = new WebSocket(`${proto}//${location.host}`);
+
+      ws.onopen = () => {
+        els.wsDot.className = 'dot online';
+        els.wsText.textContent = 'Đã kết nối Real-time';
+      };
+
+      ws.onclose = () => {
+        els.wsDot.className = 'dot offline';
+        els.wsText.textContent = 'Mất kết nối, đang thử lại...';
+        setTimeout(connectWS, 2000);
+      };
+
+      ws.onmessage = (event) => {
+        const msg = JSON.parse(event.data);
+        if (msg.type === 'init') {
+          applyState(msg.state);
+        } else if (msg.type === 'telemetry') {
+          if (msg.fence) renderFence(msg.fence);
+          historyList.push(msg.node);
+          if (historyList.length > 300) historyList = historyList.slice(-300);
+          renderNode(msg.node);
+          renderHistory();
+          if (msg.node.isAlert) playBeep();
+        } else if (msg.type === 'fence') {
+          renderFence(msg.fence);
+          const nodeIds = Object.keys(msg.nodes || {});
+          if (nodeIds.length > 0) renderNode(msg.nodes[nodeIds[0]]);
+        } else if (msg.type === 'reset_history') {
+          historyList = [];
+          renderHistory();
+        }
+      };
+    }
+
+    els.btnSound.addEventListener('click', () => {
+      soundEnabled = !soundEnabled;
+      els.btnSound.textContent = `Âm thanh cảnh báo: ${soundEnabled ? 'Bật' : 'Tắt'}`;
+      if (soundEnabled) playBeep();
+    });
+
+    els.btnCenter.addEventListener('click', () => {
+      if (!map) return;
+      if (currentNode) {
+        map.setView([currentNode.lat, currentNode.lng], 18);
+      } else {
+        map.setView([currentFence.lat, currentFence.lng], 17);
+      }
+    });
+
+    els.btnPickFence.addEventListener('click', () => {
+      pickingFence = !pickingFence;
+      els.btnPickFence.textContent = pickingFence ? 'Hủy chọn trên bản đồ' : 'Chọn tâm trên bản đồ';
+      els.pickHint.textContent = pickingFence ? 'Hãy click vào 1 điểm bất kỳ trên bản đồ...' : '';
+    });
+
+    // Xóa API key cũ trong localStorage nếu có (giờ dùng phiên đăng nhập HttpOnly cookie)
+    localStorage.removeItem('apiKey');
+
+    async function authFetch(url, options = {}) {
+      const res = await fetch(url, options);
+      if (res.status === 401) {
+        window.location.href = '/login';
+        return null;
+      }
+      return res;
+    }
+
+    document.getElementById('btnLogout').addEventListener('click', async () => {
+      await fetch('/api/logout', { method: 'POST' });
+      window.location.href = '/login';
+    });
+
+    els.fenceForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const payload = {
+        lat: Number(els.fenceLat.value),
+        lng: Number(els.fenceLng.value),
+        radiusM: Number(els.fenceRadius.value)
+      };
+      const res = await authFetch('/api/fence', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (res && res.ok) {
+        els.pickHint.textContent = 'Đã lưu vùng hiển thị mới!';
+      }
+    });
+
+    els.btnClearHistory.addEventListener('click', async () => {
+      await authFetch('/api/history', { method: 'DELETE' });
+    });
+
+    async function sendDemoPacket(status) {
+      const lat = status === 'ALERT' ? currentFence.lat + 0.0014 : currentFence.lat + 0.0001;
+      const lng = status === 'ALERT' ? currentFence.lng + 0.0014 : currentFence.lng + 0.0001;
+      await authFetch('/api/telemetry', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          nodeId: 'NODE_01',
+          status,
+          lat,
+          lng,
+          hdop: 1.4,
+          satellites: 9,
+          rssi: -48,
+          snr: 8.5
+        })
+      });
+    }
+
+    els.btnDemoSafe.addEventListener('click', () => sendDemoPacket('SAFE'));
+    els.btnDemoAlert.addEventListener('click', () => sendDemoPacket('ALERT'));
+
+    connectWS();
+  </script>
+</body>
+</html>
