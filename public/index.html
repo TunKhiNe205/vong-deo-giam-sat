@@ -71,7 +71,7 @@
     .header-actions {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
       flex-wrap: wrap;
     }
 
@@ -98,6 +98,26 @@
     .dot.online { background: #16a34a; box-shadow: 0 0 6px rgba(22, 163, 74, 0.6); }
     .dot.offline { background: #dc2626; }
 
+    .device-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 16px;
+      box-shadow: var(--shadow);
+    }
+
+    .device-bar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
     .banner {
       border-radius: 12px;
       padding: 16px 20px;
@@ -117,9 +137,7 @@
       color: var(--safe-text);
     }
 
-    .banner.safe .banner-desc {
-      color: #166534;
-    }
+    .banner.safe .banner-desc { color: #166534; }
 
     .banner.alert {
       background: var(--alert-bg);
@@ -128,24 +146,15 @@
       animation: pulseAlert 1s infinite alternate;
     }
 
-    .banner.alert .banner-desc {
-      color: #7f1d1d;
-    }
+    .banner.alert .banner-desc { color: #7f1d1d; }
 
     @keyframes pulseAlert {
       from { box-shadow: 0 0 0 rgba(220, 38, 38, 0.15); }
       to   { box-shadow: 0 0 20px rgba(220, 38, 38, 0.45); }
     }
 
-    .banner-title {
-      font-size: 1.15rem;
-      font-weight: 700;
-    }
-
-    .banner-desc {
-      font-size: 0.9rem;
-      color: var(--muted);
-    }
+    .banner-title { font-size: 1.15rem; font-weight: 700; }
+    .banner-desc { font-size: 0.9rem; color: var(--muted); }
 
     .stats-grid {
       display: grid;
@@ -252,6 +261,7 @@
     button.danger:hover { background: #b91c1c; border-color: #b91c1c; }
     button.success { background: #16a34a; border-color: #16a34a; color: #ffffff; }
     button.success:hover { background: #15803d; border-color: #15803d; }
+    button.sm { padding: 4px 9px; font-size: 0.78rem; }
 
     .fence-form {
       padding: 14px 16px;
@@ -274,7 +284,7 @@
       margin-bottom: 3px;
     }
 
-    input {
+    input, select {
       width: 100%;
       padding: 7px 10px;
       border-radius: 7px;
@@ -285,7 +295,13 @@
       outline: none;
     }
 
-    input:focus {
+    select.inline-select {
+      width: auto;
+      min-width: 210px;
+      font-weight: 600;
+    }
+
+    input:focus, select:focus {
       border-color: var(--accent);
       box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.15);
     }
@@ -317,11 +333,71 @@
 
     .tag.ALERT { background: var(--alert-bg); color: #b91c1c; }
     .tag.SAFE, .tag.GPS { background: var(--safe-bg); color: #15803d; }
+    .tag.ADMIN { background: #e0f2fe; color: #0369a1; }
+    .tag.CUSTOMER { background: #f1f5f9; color: #334155; }
 
-    .note {
-      font-size: 0.78rem;
-      color: var(--muted);
+    .note { font-size: 0.78rem; color: var(--muted); }
+
+    /* Khu vực Quản trị khách hàng (chỉ hiện với Admin) */
+    .admin-section {
+      display: none;
+      flex-direction: column;
+      gap: 16px;
     }
+
+    .admin-section.open { display: flex; }
+
+    .admin-forms {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    @media (max-width: 900px) {
+      .admin-forms { grid-template-columns: 1fr; }
+    }
+
+    .admin-form-body {
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .msg-box {
+      display: none;
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 0.84rem;
+      font-weight: 600;
+    }
+
+    .msg-box.ok { display: block; background: var(--safe-bg); color: var(--safe-text); border: 1px solid var(--safe); }
+    .msg-box.err { display: block; background: var(--alert-bg); color: var(--alert-text); border: 1px solid var(--alert); }
+
+    .table-wrap { overflow-x: auto; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    th {
+      background: #f8fafc;
+      color: var(--muted);
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    tr:last-child td { border-bottom: none; }
   </style>
 </head>
 <body>
@@ -329,9 +405,10 @@
     <header>
       <div>
         <h1>Hệ thống Giám sát Vòng đeo LoRa + GPS</h1>
-        <div class="header-sub">Node ESP32 (LoRa + GPS NEO-6M) &rarr; Gateway ESP32 &rarr; Node.js Server</div>
+        <div id="userGreeting" class="header-sub">Đang tải thông tin tài khoản...</div>
       </div>
       <div class="header-actions">
+        <button id="btnAdminPanel" class="primary" type="button" style="display:none;">Quản lý khách hàng</button>
         <button id="btnSound" type="button">Âm thanh cảnh báo: Tắt</button>
         <div class="badge">
           <span id="wsDot" class="dot"></span>
@@ -340,6 +417,105 @@
         <button id="btnLogout" type="button">Đăng xuất</button>
       </div>
     </header>
+
+    <!-- KHU VỰC QUẢN TRỊ KHÁCH HÀNG (CHỈ HIỆN VỚI ADMIN) -->
+    <section id="adminSection" class="admin-section">
+      <div class="admin-forms">
+        <div class="panel">
+          <div class="panel-header">
+            <span>Tạo tài khoản khách hàng mới</span>
+            <span id="dbModeBadge" class="note"></span>
+          </div>
+          <form id="createUserForm" class="admin-form-body">
+            <div id="createUserMsg" class="msg-box"></div>
+            <div class="field-row">
+              <div>
+                <label for="newUsername">Tài khoản đăng nhập *</label>
+                <input id="newUsername" type="text" placeholder="vd: khach01" required />
+              </div>
+              <div>
+                <label for="newPassword">Mật khẩu (tối thiểu 6 ký tự) *</label>
+                <input id="newPassword" type="password" placeholder="vd: 123456" minlength="6" required />
+              </div>
+            </div>
+            <div>
+              <label for="newFullName">Họ tên khách hàng</label>
+              <input id="newFullName" type="text" placeholder="vd: Nguyễn Văn A" />
+            </div>
+            <div class="field-row">
+              <div>
+                <label for="newNodeId">Gán mã vòng đeo (tùy chọn)</label>
+                <input id="newNodeId" type="text" placeholder="vd: NODE_02" />
+              </div>
+              <div>
+                <label for="newDeviceName">Tên gợi nhớ thiết bị</label>
+                <input id="newDeviceName" type="text" placeholder="vd: Vòng đeo Nhà A" />
+              </div>
+            </div>
+            <button type="submit" class="success">Tạo tài khoản khách hàng</button>
+          </form>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <span>Thêm / Gán vòng đeo cho khách hàng</span>
+          </div>
+          <form id="assignDeviceForm" class="admin-form-body">
+            <div id="assignDeviceMsg" class="msg-box"></div>
+            <div class="field-row">
+              <div>
+                <label for="assignNodeId">Mã vòng đeo (NODE_ID) *</label>
+                <input id="assignNodeId" type="text" placeholder="vd: NODE_01" required />
+              </div>
+              <div>
+                <label for="assignDeviceName">Tên thiết bị</label>
+                <input id="assignDeviceName" type="text" placeholder="vd: Vòng đeo 01" />
+              </div>
+            </div>
+            <div>
+              <label for="assignOwner">Khách hàng sở hữu</label>
+              <select id="assignOwner"></select>
+            </div>
+            <div class="note">
+              Mã vòng đeo phải trùng với <code>#define NODE_ID</code> nạp trong mạch ESP32 Node của khách.
+            </div>
+            <button type="submit" class="primary">Lưu gán thiết bị</button>
+          </form>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <span>Danh sách tài khoản &amp; thiết bị đang quản lý</span>
+          <button id="btnRefreshAdmin" class="sm" type="button">Tải lại</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Tài khoản</th>
+                <th>Họ tên</th>
+                <th>Vai trò</th>
+                <th>Vòng đeo sở hữu</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="usersTableBody">
+              <tr><td colspan="5" class="note">Đang tải...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- THANH CHỌN THIẾT BỊ -->
+    <section class="device-bar">
+      <div class="device-bar-left">
+        <label for="deviceSelect" style="margin:0;font-weight:600;color:var(--text);">Thiết bị đang xem:</label>
+        <select id="deviceSelect" class="inline-select"></select>
+      </div>
+      <div id="deviceOwnerNote" class="note"></div>
+    </section>
 
     <section id="statusBanner" class="banner">
       <div>
@@ -437,9 +613,30 @@
   ></script>
   <script>
     const els = {
+      userGreeting: document.getElementById('userGreeting'),
+      btnAdminPanel: document.getElementById('btnAdminPanel'),
+      adminSection: document.getElementById('adminSection'),
+      dbModeBadge: document.getElementById('dbModeBadge'),
+      createUserForm: document.getElementById('createUserForm'),
+      createUserMsg: document.getElementById('createUserMsg'),
+      newUsername: document.getElementById('newUsername'),
+      newPassword: document.getElementById('newPassword'),
+      newFullName: document.getElementById('newFullName'),
+      newNodeId: document.getElementById('newNodeId'),
+      newDeviceName: document.getElementById('newDeviceName'),
+      assignDeviceForm: document.getElementById('assignDeviceForm'),
+      assignDeviceMsg: document.getElementById('assignDeviceMsg'),
+      assignNodeId: document.getElementById('assignNodeId'),
+      assignDeviceName: document.getElementById('assignDeviceName'),
+      assignOwner: document.getElementById('assignOwner'),
+      usersTableBody: document.getElementById('usersTableBody'),
+      btnRefreshAdmin: document.getElementById('btnRefreshAdmin'),
+      deviceSelect: document.getElementById('deviceSelect'),
+      deviceOwnerNote: document.getElementById('deviceOwnerNote'),
       wsDot: document.getElementById('wsDot'),
       wsText: document.getElementById('wsText'),
       btnSound: document.getElementById('btnSound'),
+      btnLogout: document.getElementById('btnLogout'),
       statusBanner: document.getElementById('statusBanner'),
       bannerTitle: document.getElementById('bannerTitle'),
       bannerDesc: document.getElementById('bannerDesc'),
@@ -466,14 +663,16 @@
       historyCount: document.getElementById('historyCount')
     };
 
-    let currentFence = { lat: 10.883563, lng: 106.780497, radiusM: 100 };
-    let currentNode = null;
+    localStorage.removeItem('apiKey');
+
+    let currentUser = null;
+    let devicesMap = new Map();
+    let selectedNodeId = null;
     let historyList = [];
     let pickingFence = false;
     let soundEnabled = false;
     let audioCtx = null;
 
-    // Khởi tạo bản đồ Leaflet
     let map = null;
     let fenceCircle = null;
     let fenceMarker = null;
@@ -481,21 +680,21 @@
     let historyLine = null;
 
     if (typeof L !== 'undefined') {
-      map = L.map('map').setView([currentFence.lat, currentFence.lng], 17);
+      map = L.map('map').setView([10.883563, 106.780497], 17);
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
         attribution: '&copy; OpenStreetMap contributors'
       }).addTo(map);
 
-      fenceCircle = L.circle([currentFence.lat, currentFence.lng], {
-        radius: currentFence.radiusM,
-        color: '#22c55e',
-        fillColor: '#22c55e',
+      fenceCircle = L.circle([10.883563, 106.780497], {
+        radius: 10,
+        color: '#16a34a',
+        fillColor: '#16a34a',
         fillOpacity: 0.14,
         weight: 2
       }).addTo(map);
 
-      fenceMarker = L.circleMarker([currentFence.lat, currentFence.lng], {
+      fenceMarker = L.circleMarker([10.883563, 106.780497], {
         radius: 6,
         color: '#ffffff',
         fillColor: '#0284c7',
@@ -504,7 +703,7 @@
       }).addTo(map).bindTooltip('Tâm vùng an toàn');
 
       historyLine = L.polyline([], {
-        color: '#38bdf8',
+        color: '#0284c7',
         weight: 3,
         opacity: 0.75
       }).addTo(map);
@@ -525,9 +724,7 @@
     function playBeep() {
       if (!soundEnabled) return;
       try {
-        if (!audioCtx) {
-          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        }
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         const osc = audioCtx.createOscillator();
         const gain = audioCtx.createGain();
         osc.type = 'sine';
@@ -538,28 +735,112 @@
         gain.connect(audioCtx.destination);
         osc.start();
         osc.stop(audioCtx.currentTime + 0.3);
-      } catch (_err) {
-        // Bỏ qua nếu trình duyệt chặn autoplay audio
+      } catch (_err) {}
+    }
+
+    async function authFetch(url, options = {}) {
+      const res = await fetch(url, options);
+      if (res.status === 401) {
+        window.location.href = '/login';
+        return null;
+      }
+      return res;
+    }
+
+    function getSelectedDevice() {
+      return selectedNodeId ? devicesMap.get(selectedNodeId) || null : null;
+    }
+
+    function renderDeviceSelector() {
+      const list = Array.from(devicesMap.values()).sort((a, b) => a.nodeId.localeCompare(b.nodeId));
+      els.deviceSelect.innerHTML = '';
+
+      if (list.length === 0) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = 'Chưa có thiết bị nào được gán';
+        els.deviceSelect.appendChild(opt);
+        selectedNodeId = null;
+        els.deviceOwnerNote.textContent = currentUser?.role === 'admin'
+          ? 'Hãy thêm thiết bị trong mục Quản lý khách hàng.'
+          : 'Liên hệ quản trị viên để gán mã vòng đeo cho tài khoản của bạn.';
+        return;
+      }
+
+      if (!selectedNodeId || !devicesMap.has(selectedNodeId)) {
+        selectedNodeId = list[0].nodeId;
+      }
+
+      for (const dev of list) {
+        const opt = document.createElement('option');
+        opt.value = dev.nodeId;
+        opt.textContent = dev.name && dev.name !== dev.nodeId
+          ? `${dev.nodeId} — ${dev.name}`
+          : dev.nodeId;
+        if (dev.nodeId === selectedNodeId) opt.selected = true;
+        els.deviceSelect.appendChild(opt);
+      }
+
+      const cur = getSelectedDevice();
+      if (cur) {
+        els.deviceOwnerNote.textContent = cur.ownerUsername
+          ? `Khách hàng sở hữu: ${cur.ownerUsername}`
+          : 'Thiết bị chưa gán cho khách hàng';
       }
     }
 
-    function renderFence(fence) {
-      currentFence = fence;
-      els.fenceLat.value = fence.lat;
-      els.fenceLng.value = fence.lng;
-      els.fenceRadius.value = fence.radiusM;
-      els.statRadius.textContent = `Bán kính vùng an toàn: ${fence.radiusM} m`;
+    function renderSelectedDevice(panMap = false) {
+      const dev = getSelectedDevice();
+      if (!dev) {
+        els.statusBanner.className = 'banner';
+        els.bannerTitle.textContent = 'Chưa có thiết bị nào được gán cho tài khoản này';
+        els.bannerDesc.textContent = 'Vui lòng liên hệ quản trị viên để gán mã vòng đeo (ví dụ: NODE_01).';
+        els.gmapLink.style.display = 'none';
+        els.statNode.textContent = '--';
+        els.statTime.textContent = '--';
+        els.statCoords.textContent = '--, --';
+        els.statSats.textContent = 'Vệ tinh: -- | HDOP: --';
+        els.statDistance.textContent = '-- m';
+        els.statRadius.textContent = 'Bán kính vùng an toàn: -- m';
+        els.statRssi.textContent = '-- dBm';
+        els.statSnr.textContent = 'SNR: -- dB';
+        return;
+      }
+
+      // Render vùng an toàn của thiết bị này
+      const f = dev.fence;
+      els.fenceLat.value = f.lat;
+      els.fenceLng.value = f.lng;
+      els.fenceRadius.value = f.radiusM;
+      els.statRadius.textContent = `Bán kính vùng an toàn: ${f.radiusM} m`;
 
       if (fenceCircle && fenceMarker) {
-        fenceCircle.setLatLng([fence.lat, fence.lng]);
-        fenceCircle.setRadius(fence.radiusM);
-        fenceMarker.setLatLng([fence.lat, fence.lng]);
+        fenceCircle.setLatLng([f.lat, f.lng]);
+        fenceCircle.setRadius(f.radiusM);
+        fenceMarker.setLatLng([f.lat, f.lng]);
       }
-    }
 
-    function renderNode(node) {
-      currentNode = node;
-      if (!node) return;
+      const node = dev.latest;
+      if (!node) {
+        els.statusBanner.className = 'banner';
+        els.bannerTitle.textContent = `Đang chờ dữ liệu từ ${dev.nodeId}...`;
+        els.bannerDesc.textContent = 'Khi Gateway nhận gói LoRa và đẩy lên Server, vị trí sẽ hiển thị tại đây.';
+        els.gmapLink.style.display = 'none';
+        els.statNode.textContent = `${dev.nodeId} (Chờ tín hiệu)`;
+        els.statTime.textContent = 'Chưa có cập nhật';
+        els.statCoords.textContent = '--, --';
+        els.statSats.textContent = 'Vệ tinh: -- | HDOP: --';
+        els.statDistance.textContent = '-- m';
+        els.statRssi.textContent = '-- dBm';
+        els.statSnr.textContent = 'SNR: -- dB';
+        if (nodeMarker && map) {
+          map.removeLayer(nodeMarker);
+          nodeMarker = null;
+        }
+        if (fenceCircle) fenceCircle.setStyle({ color: '#16a34a', fillColor: '#16a34a' });
+        if (panMap && map) map.setView([f.lat, f.lng], 17);
+        return;
+      }
 
       const isAlert = Boolean(node.isAlert || node.status === 'ALERT');
       els.statusBanner.className = `banner ${isAlert ? 'alert' : 'safe'}`;
@@ -567,7 +848,7 @@
         ? `CẢNH BÁO: ${node.nodeId} ĐÃ RA NGOÀI VÙNG AN TOÀN!`
         : `${node.nodeId} ĐANG TRONG VÙNG AN TOÀN`;
       els.bannerDesc.textContent = isAlert
-        ? `Cách tâm ${node.distanceM} m (vượt bán kính ${currentFence.radiusM} m).`
+        ? `Cách tâm ${node.distanceM} m (vượt bán kính ${f.radiusM} m).`
         : `Vị trí cách tâm ${node.distanceM} m — Hệ thống đang giám sát liên tục.`;
 
       els.gmapLink.style.display = 'inline-block';
@@ -582,7 +863,7 @@
       els.statSnr.textContent = `SNR: ${node.snr ?? '--'} dB`;
 
       if (map) {
-        const color = isAlert ? '#ef4444' : '#22c55e';
+        const color = isAlert ? '#dc2626' : '#16a34a';
         if (!nodeMarker) {
           nodeMarker = L.circleMarker([node.lat, node.lng], {
             radius: 9,
@@ -598,10 +879,8 @@
         nodeMarker.bindPopup(
           `${node.nodeId} [${node.status}]<br>Lat: ${node.lat}<br>Lng: ${node.lng}<br>Cách tâm: ${node.distanceM} m`
         );
-
-        if (fenceCircle) {
-          fenceCircle.setStyle({ color, fillColor: color });
-        }
+        if (fenceCircle) fenceCircle.setStyle({ color, fillColor: color });
+        if (panMap) map.setView([node.lat, node.lng], 17);
       }
     }
 
@@ -645,20 +924,207 @@
       }
     }
 
-    function applyState(state) {
-      if (state.fence) renderFence(state.fence);
-      historyList = Array.isArray(state.history) ? state.history : [];
-      renderHistory();
+    function applyInitPayload(msg) {
+      currentUser = msg.user;
+      const roleLabel = currentUser.role === 'admin' ? 'Quản trị viên' : 'Khách hàng';
+      const displayName = currentUser.fullName ? `${currentUser.fullName} (${currentUser.username})` : currentUser.username;
+      els.userGreeting.textContent = `${roleLabel}: ${displayName}`;
 
-      const nodeIds = Object.keys(state.nodes || {});
-      if (nodeIds.length > 0) {
-        const latest = state.nodes[nodeIds[0]];
-        renderNode(latest);
-        if (map) map.setView([latest.lat, latest.lng], 17);
+      if (currentUser.role === 'admin') {
+        els.btnAdminPanel.style.display = 'inline-block';
+        els.dbModeBadge.textContent = msg.dbMode === 'postgres'
+          ? 'Lưu trữ: PostgreSQL Cloud (vĩnh viễn)'
+          : 'Lưu trữ: File cục bộ (chưa gắn DATABASE_URL)';
+      }
+
+      devicesMap.clear();
+      for (const d of msg.devices || []) {
+        devicesMap.set(d.nodeId, d);
+      }
+      if (!selectedNodeId || !devicesMap.has(selectedNodeId)) {
+        selectedNodeId = msg.selectedNodeId || null;
+      }
+      historyList = Array.isArray(msg.history) ? msg.history : [];
+
+      renderDeviceSelector();
+      renderSelectedDevice(true);
+      renderHistory();
+    }
+
+    // ─── QUẢN LÝ KHÁCH HÀNG (ADMIN) ──────────────────────────
+    function showMsg(box, text, isOk) {
+      box.textContent = text;
+      box.className = `msg-box ${isOk ? 'ok' : 'err'}`;
+    }
+
+    async function loadAdminData() {
+      const res = await authFetch('/api/admin/users');
+      if (!res || !res.ok) return;
+      const data = await res.json();
+
+      // Đồng bộ lại danh sách thiết bị ở thanh chọn
+      devicesMap.clear();
+      for (const d of data.devices || []) {
+        devicesMap.set(d.nodeId, d);
+      }
+      renderDeviceSelector();
+
+      // Đổ danh sách khách hàng vào select gán thiết bị
+      els.assignOwner.innerHTML = '';
+      const noneOpt = document.createElement('option');
+      noneOpt.value = '';
+      noneOpt.textContent = '-- Chưa gán cho khách hàng --';
+      els.assignOwner.appendChild(noneOpt);
+      for (const u of data.users) {
+        if (u.role === 'admin') continue;
+        const opt = document.createElement('option');
+        opt.value = u.username;
+        opt.textContent = u.fullName ? `${u.username} (${u.fullName})` : u.username;
+        els.assignOwner.appendChild(opt);
+      }
+
+      // Render bảng tài khoản
+      els.usersTableBody.innerHTML = '';
+      for (const u of data.users) {
+        const tr = document.createElement('tr');
+
+        const tdUser = document.createElement('td');
+        tdUser.style.fontWeight = '600';
+        tdUser.textContent = u.username;
+
+        const tdName = document.createElement('td');
+        tdName.textContent = u.fullName || '--';
+
+        const tdRole = document.createElement('td');
+        const roleTag = document.createElement('span');
+        roleTag.className = `tag ${u.role === 'admin' ? 'ADMIN' : 'CUSTOMER'}`;
+        roleTag.textContent = u.role === 'admin' ? 'Quản trị' : 'Khách hàng';
+        tdRole.appendChild(roleTag);
+
+        const tdDevs = document.createElement('td');
+        tdDevs.textContent = u.devices.length > 0
+          ? u.devices.map((d) => d.nodeId).join(', ')
+          : (u.role === 'admin' ? 'Xem toàn bộ' : 'Chưa gán');
+
+        const tdActions = document.createElement('td');
+        tdActions.style.display = 'flex';
+        tdActions.style.gap = '6px';
+
+        const btnPass = document.createElement('button');
+        btnPass.type = 'button';
+        btnPass.className = 'sm';
+        btnPass.textContent = 'Đổi MK';
+        btnPass.addEventListener('click', async () => {
+          const pw = prompt(`Nhập mật khẩu mới cho "${u.username}" (tối thiểu 6 ký tự):`);
+          if (!pw) return;
+          const r = await authFetch(`/api/admin/users/${encodeURIComponent(u.username)}/password`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password: pw })
+          });
+          if (r && r.ok) alert(`Đã đổi mật khẩu cho "${u.username}".`);
+          else if (r) {
+            const err = await r.json().catch(() => ({}));
+            alert(err.error || 'Đổi mật khẩu thất bại.');
+          }
+        });
+        tdActions.appendChild(btnPass);
+
+        if (u.username !== currentUser.username) {
+          const btnDel = document.createElement('button');
+          btnDel.type = 'button';
+          btnDel.className = 'sm danger';
+          btnDel.textContent = 'Xóa';
+          btnDel.addEventListener('click', async () => {
+            if (!confirm(`Xóa tài khoản "${u.username}"? Các thiết bị đã gán sẽ chuyển về trạng thái chưa gán.`)) return;
+            const r = await authFetch(`/api/admin/users/${encodeURIComponent(u.username)}`, { method: 'DELETE' });
+            if (r && r.ok) loadAdminData();
+          });
+          tdActions.appendChild(btnDel);
+        }
+
+        tr.appendChild(tdUser);
+        tr.appendChild(tdName);
+        tr.appendChild(tdRole);
+        tr.appendChild(tdDevs);
+        tr.appendChild(tdActions);
+        els.usersTableBody.appendChild(tr);
       }
     }
 
-    // Kết nối WebSocket real-time
+    els.btnAdminPanel.addEventListener('click', () => {
+      const opened = els.adminSection.classList.toggle('open');
+      els.btnAdminPanel.textContent = opened ? 'Đóng quản lý khách hàng' : 'Quản lý khách hàng';
+      if (opened) loadAdminData();
+    });
+
+    els.btnRefreshAdmin.addEventListener('click', loadAdminData);
+
+    els.createUserForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const res = await authFetch('/api/admin/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          username: els.newUsername.value.trim(),
+          password: els.newPassword.value,
+          fullName: els.newFullName.value.trim(),
+          nodeId: els.newNodeId.value.trim(),
+          deviceName: els.newDeviceName.value.trim()
+        })
+      });
+      if (!res) return;
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok) {
+        showMsg(els.createUserMsg, `Đã tạo tài khoản "${data.user.username}" thành công!`, true);
+        els.createUserForm.reset();
+        loadAdminData();
+      } else {
+        showMsg(els.createUserMsg, data.error || 'Tạo tài khoản thất bại.', false);
+      }
+    });
+
+    els.assignDeviceForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const res = await authFetch('/api/admin/devices', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          nodeId: els.assignNodeId.value.trim(),
+          name: els.assignDeviceName.value.trim(),
+          ownerUsername: els.assignOwner.value
+        })
+      });
+      if (!res) return;
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok) {
+        showMsg(els.assignDeviceMsg, `Đã lưu thiết bị "${data.device.nodeId}" thành công!`, true);
+        els.assignDeviceForm.reset();
+        await loadAdminData();
+        renderSelectedDevice(false);
+      } else {
+        showMsg(els.assignDeviceMsg, data.error || 'Gán thiết bị thất bại.', false);
+      }
+    });
+
+    // ─── CHUYỂN THIẾT BỊ & TƯƠNG TÁC BẢN ĐỒ ──────────────────
+    els.deviceSelect.addEventListener('change', async () => {
+      selectedNodeId = els.deviceSelect.value || null;
+      renderDeviceSelector();
+      renderSelectedDevice(true);
+      if (selectedNodeId) {
+        const res = await authFetch(`/api/history?nodeId=${encodeURIComponent(selectedNodeId)}`);
+        if (res && res.ok) {
+          const data = await res.json();
+          historyList = data.history || [];
+          renderHistory();
+        }
+      } else {
+        historyList = [];
+        renderHistory();
+      }
+    });
+
     function connectWS() {
       const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
       const ws = new WebSocket(`${proto}//${location.host}`);
@@ -675,23 +1141,37 @@
       };
 
       ws.onmessage = (event) => {
-        const msg = JSON.parse(event.data);
+        let msg;
+        try {
+          msg = JSON.parse(event.data);
+        } catch (_err) {
+          return;
+        }
+
         if (msg.type === 'init') {
-          applyState(msg.state);
-        } else if (msg.type === 'telemetry') {
-          if (msg.fence) renderFence(msg.fence);
-          historyList.push(msg.node);
-          if (historyList.length > 300) historyList = historyList.slice(-300);
-          renderNode(msg.node);
-          renderHistory();
-          if (msg.node.isAlert) playBeep();
-        } else if (msg.type === 'fence') {
-          renderFence(msg.fence);
-          const nodeIds = Object.keys(msg.nodes || {});
-          if (nodeIds.length > 0) renderNode(msg.nodes[nodeIds[0]]);
+          applyInitPayload(msg);
+        } else if (msg.type === 'telemetry' && msg.device) {
+          const isNew = !devicesMap.has(msg.device.nodeId);
+          devicesMap.set(msg.device.nodeId, msg.device);
+          if (isNew || !selectedNodeId) renderDeviceSelector();
+
+          if (msg.device.nodeId === selectedNodeId) {
+            historyList.push(msg.node);
+            if (historyList.length > 300) historyList = historyList.slice(-300);
+            renderSelectedDevice(false);
+            renderHistory();
+          }
+          if (msg.node?.isAlert) playBeep();
+        } else if (msg.type === 'fence' && msg.device) {
+          devicesMap.set(msg.device.nodeId, msg.device);
+          if (msg.device.nodeId === selectedNodeId) {
+            renderSelectedDevice(false);
+          }
         } else if (msg.type === 'reset_history') {
-          historyList = [];
-          renderHistory();
+          if (!msg.nodeId || msg.nodeId === selectedNodeId) {
+            historyList = [];
+            renderHistory();
+          }
         }
       };
     }
@@ -702,13 +1182,17 @@
       if (soundEnabled) playBeep();
     });
 
+    els.btnLogout.addEventListener('click', async () => {
+      await fetch('/api/logout', { method: 'POST' });
+      window.location.href = '/login';
+    });
+
     els.btnCenter.addEventListener('click', () => {
       if (!map) return;
-      if (currentNode) {
-        map.setView([currentNode.lat, currentNode.lng], 18);
-      } else {
-        map.setView([currentFence.lat, currentFence.lng], 17);
-      }
+      const dev = getSelectedDevice();
+      if (!dev) return;
+      if (dev.latest) map.setView([dev.latest.lat, dev.latest.lng], 18);
+      else map.setView([dev.fence.lat, dev.fence.lng], 17);
     });
 
     els.btnPickFence.addEventListener('click', () => {
@@ -717,34 +1201,18 @@
       els.pickHint.textContent = pickingFence ? 'Hãy click vào 1 điểm bất kỳ trên bản đồ...' : '';
     });
 
-    // Xóa API key cũ trong localStorage nếu có (giờ dùng phiên đăng nhập HttpOnly cookie)
-    localStorage.removeItem('apiKey');
-
-    async function authFetch(url, options = {}) {
-      const res = await fetch(url, options);
-      if (res.status === 401) {
-        window.location.href = '/login';
-        return null;
-      }
-      return res;
-    }
-
-    document.getElementById('btnLogout').addEventListener('click', async () => {
-      await fetch('/api/logout', { method: 'POST' });
-      window.location.href = '/login';
-    });
-
     els.fenceForm.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const payload = {
-        lat: Number(els.fenceLat.value),
-        lng: Number(els.fenceLng.value),
-        radiusM: Number(els.fenceRadius.value)
-      };
+      if (!selectedNodeId) return;
       const res = await authFetch('/api/fence', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+        body: JSON.stringify({
+          nodeId: selectedNodeId,
+          lat: Number(els.fenceLat.value),
+          lng: Number(els.fenceLng.value),
+          radiusM: Number(els.fenceRadius.value)
+        })
       });
       if (res && res.ok) {
         els.pickHint.textContent = 'Đã lưu vùng hiển thị mới!';
@@ -752,17 +1220,20 @@
     });
 
     els.btnClearHistory.addEventListener('click', async () => {
-      await authFetch('/api/history', { method: 'DELETE' });
+      if (!selectedNodeId) return;
+      await authFetch(`/api/history?nodeId=${encodeURIComponent(selectedNodeId)}`, { method: 'DELETE' });
     });
 
     async function sendDemoPacket(status) {
-      const lat = status === 'ALERT' ? currentFence.lat + 0.0014 : currentFence.lat + 0.0001;
-      const lng = status === 'ALERT' ? currentFence.lng + 0.0014 : currentFence.lng + 0.0001;
+      const dev = getSelectedDevice();
+      if (!dev) return;
+      const lat = status === 'ALERT' ? dev.fence.lat + 0.0014 : dev.fence.lat + 0.0001;
+      const lng = status === 'ALERT' ? dev.fence.lng + 0.0014 : dev.fence.lng + 0.0001;
       await authFetch('/api/telemetry', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          nodeId: 'NODE_01',
+          nodeId: dev.nodeId,
           status,
           lat,
           lng,

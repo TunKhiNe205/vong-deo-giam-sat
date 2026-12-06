@@ -6,6 +6,8 @@ services:
     buildCommand: npm install
     startCommand: node server.js
     envVars:
+      - key: DATABASE_URL
+        sync: false
       - key: API_KEY
         sync: false
       - key: ADMIN_USER
