@@ -747,11 +747,58 @@
     let historyLine = null;
 
     if (typeof L !== 'undefined') {
-      map = L.map('map').setView([10.883563, 106.780497], 17);
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      map = L.map('map').setView([10.883563, 106.780497], 16);
+
+      // 1. Ảnh vệ tinh + Tên đường/địa danh (rõ nhà cửa kể cả ở vùng ngoại thành/nông thôn)
+      const satelliteBase = L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        {
+          maxZoom: 19,
+          maxNativeZoom: 18,
+          attribution: 'Tiles &copy; Esri'
+        }
+      );
+      const satelliteLabels = L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+        {
+          maxZoom: 19,
+          maxNativeZoom: 18
+        }
+      );
+      const hybridLayer = L.layerGroup([satelliteBase, satelliteLabels]);
+
+      // 2. Bản đồ đường phố (Esri Street Map)
+      const streetLayer = L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+        {
+          maxZoom: 19,
+          maxNativeZoom: 18,
+          attribution: 'Tiles &copy; Esri'
+        }
+      );
+
+      // 3. Bản đồ OpenStreetMap
+      const osmLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
+        maxNativeZoom: 19,
         attribution: '&copy; OpenStreetMap contributors'
-      }).addTo(map);
+      });
+
+      // Đặt Ảnh vệ tinh + Tên đường làm mặc định và thêm nút chuyển lớp ở góc trên phải
+      hybridLayer.addTo(map);
+      L.control.layers(
+        {
+          'Vệ tinh + Tên đường': hybridLayer,
+          'Bản đồ đường phố': streetLayer,
+          'OpenStreetMap': osmLayer
+        },
+        null,
+        { position: 'topright', collapsed: false }
+      ).addTo(map);
+
+      window.addEventListener('load', () => {
+        setTimeout(() => map.invalidateSize(), 250);
+      });
 
       fenceCircle = L.circle([10.883563, 106.780497], {
         radius: 10,
@@ -1170,6 +1217,7 @@
       const opened = els.adminSection.classList.toggle('open');
       els.btnAdminPanel.textContent = opened ? 'Đóng quản lý khách hàng' : 'Quản lý khách hàng';
       if (opened) loadAdminData();
+      if (map) setTimeout(() => map.invalidateSize(), 150);
     });
 
     els.btnRefreshAdmin.addEventListener('click', loadAdminData);
@@ -1179,10 +1227,12 @@
     els.btnToggleClaim.addEventListener('click', () => {
       const hidden = els.claimPanel.style.display === 'none';
       els.claimPanel.style.display = hidden ? 'flex' : 'none';
+      if (map) setTimeout(() => map.invalidateSize(), 150);
     });
 
     els.btnCloseClaim.addEventListener('click', () => {
       els.claimPanel.style.display = 'none';
+      if (map) setTimeout(() => map.invalidateSize(), 150);
     });
 
     els.claimDeviceForm.addEventListener('submit', async (e) => {
